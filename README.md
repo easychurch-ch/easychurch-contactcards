@@ -62,8 +62,9 @@ Versioniertes Schema (`PRAGMA user_version`, `Store::migrate`). Schritte nur anh
 laufen die fehlenden Schritte automatisch.
 
 ## Release
-`plugin.json` enthält die Version. Ein Tag `vX.Y.Z` (muss zur Version passen) löst `.github/workflows/release.yml` aus: Abhängigkeiten
-installieren, Tests, `php tools/build-zip.php`, Release mit `dist/contactcards-X.Y.Z.zip` (`plugin.json` im Wurzelordner). Lokal:
+`plugin.json` enthält die Version. Kommt eine neue Version auf `main`, setzt `.github/workflows/release.yml` den Tag `vX.Y.Z` selbst:
+Abhängigkeiten installieren, Tests, `php tools/build-zip.php`, Release mit `dist/contactcards-X.Y.Z.zip` (`plugin.json` im Wurzelordner).
+Gibt es den Tag schon, passiert nichts. Von Hand starten geht unter Actions → Release → «Run workflow». Lokal:
 
     composer install --no-dev --optimize-autoloader
     php bin/fonts.php
