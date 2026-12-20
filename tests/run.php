@@ -156,6 +156,10 @@ check('Druck: Job-Nummer', ($job['job-id'][0] ?? 0) === 4711);
 check('Druck: Print-Job mit PDF am Schluss', unpack('n', substr($sent, 2, 2))[1] === 2 && str_ends_with($sent, "\x03%PDF-1.4 test"));
 check('Druck: beidseitig, A4, eigene Papierart als Name', str_contains($sent, 'two-sided-long-edge') && str_contains($sent, "\x42\x00\x00\x00\x25Schweres Hochglanzpapier (gestrichen)")
     && str_contains($sent, 'x-dimension') && str_contains($sent, pack('N', 21000)) && str_contains($sent, "\x44\x00\x00\x00\x06tray-1"));
+check('Druck: IPP 1.1 (ältere Xerox)', substr($sent, 0, 2) === "\x01\x01");
+$ipp->printPdf('%PDF-1.4 alt', 'Auftrag 2', 'Anna', ['sides' => 'two-sided-long-edge', 'media_col' => false, 'media' => 'iso-a4-white', 'media_type' => 'glossy']);
+$sent2 = (string) file_get_contents($ippLog);
+check('Druck ohne media-col: nur «media»', str_contains($sent2, "\x44\x00\x05media\x00\x0ciso-a4-white") && !str_contains($sent2, 'media-col') && !str_contains($sent2, 'glossy'));
 check('Druck: immer nur ein Exemplar', str_contains($sent, "\x21\x00\x06copies\x00\x04" . pack('N', 1)));
 proc_terminate($server);
 check('Drucker nicht erreichbar: verständlicher Fehler', throwsOf(fn () => (new Ipp('ipp://127.0.0.1:1/ipp/print', 2))->printerAttributes()) === IppError::class);

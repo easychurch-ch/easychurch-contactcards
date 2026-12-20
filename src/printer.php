@@ -3,11 +3,20 @@ declare(strict_types=1);
 
 // Netzwerkdrucker: Einstellungen (in der Datenbank, nur Admin) und Druck eines Auftrags über IPP.
 
-const PRINTER_DEFAULTS = ['uri' => '', 'media_type' => '', 'media_source' => '', 'sides' => 'two-sided-long-edge'];
+const PRINTER_DEFAULTS = ['uri' => '', 'media_type' => '', 'media_source' => '', 'media' => '', 'sides' => 'two-sided-long-edge'];
 
 function printerSettings(): array
 {
     return array_merge(PRINTER_DEFAULTS, array_intersect_key(store()->setting('printer') ?? [], PRINTER_DEFAULTS));
+}
+
+// Ältere Geräte (IPP 1.1, z. B. Xerox WorkCentre 7556) kennen media-col nicht: dann nur «media» (z. B. iso-a4-white)
+function printerOptions(array $settings): array
+{
+    $attributes = store()->setting('printer_caps')['attributes'] ?? [];
+    $mediaCol = $attributes === [] || isset($attributes['media-col-supported']) || isset($attributes['media-type-supported']);
+    return ['copies' => 1, 'sides' => $settings['sides'], 'media_col' => $mediaCol, 'media' => $settings['media'],
+        'media_type' => $settings['media_type'], 'media_source' => $settings['media_source']];
 }
 
 function printerReady(): bool
@@ -23,12 +32,8 @@ function printJobOnPrinter(array $job, string $actor, float $dx, float $dy): ?in
         throw new IppError('Es ist kein Drucker eingerichtet.');
     }
     $pdf = (new PdfBuilder(store(), config('base_url')))->cards($job['cards'], $dx, $dy, 'Kontaktkarten · Auftrag ' . $job['id']);
-    $result = (new Ipp($settings['uri'], 120))->printPdf($pdf, 'Kontaktkarten Auftrag ' . $job['id'], $actor, [
-        'copies' => 1,      // nie mehr: jeder Gutschein darf es nur einmal geben
-        'sides' => $settings['sides'],
-        'media_type' => $settings['media_type'],
-        'media_source' => $settings['media_source'],
-    ]);
+    // Immer genau ein Exemplar: jeden Gutschein darf es nur einmal geben
+    $result = (new Ipp($settings['uri'], 120))->printPdf($pdf, 'Kontaktkarten Auftrag ' . $job['id'], $actor, printerOptions($settings));
     store()->registerDownload((int) $job['id'], $actor, 'PRINT');
     return isset($result['job-id'][0]) ? (int) $result['job-id'][0] : null;
 }

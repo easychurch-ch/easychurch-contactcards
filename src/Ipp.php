@@ -22,6 +22,7 @@ final class Ipp
     private const BOOLEAN = 0x22;
     private const ENUM = 0x23;
     private const BEGIN_COLLECTION = 0x34;
+    private const RANGE = 0x33;
     private const TEXT = 0x41;
     private const NAME = 0x42;
     private const KEYWORD = 0x44;
@@ -35,7 +36,7 @@ final class Ipp
     // Vom Drucker gefragt: was die Einstellungsseite anzeigt
     public const WANTED = ['printer-make-and-model', 'printer-state', 'printer-state-message', 'printer-info', 'printer-location',
         'document-format-supported', 'media-type-supported', 'media-source-supported', 'sides-supported', 'media-supported',
-        'media-ready', 'copies-supported'];
+        'media-ready', 'media-default', 'media-col-supported', 'copies-supported'];
 
     public function __construct(private readonly string $uri, private readonly int $timeout = 20)
     {
@@ -63,7 +64,8 @@ final class Ipp
         return $this->send($body)['printer'];
     }
 
-    // Druckt ein PDF. $options: copies, sides, media_type, media_source, media_size ('a4')
+    // Druckt ein PDF. $options: copies, sides, media_type, media_source, media_size ('a4'), media (Schlüssel wie iso-a4-white),
+    // media_col (false bei Geräten ohne media-col: dann nur 'media')
     public function printPdf(string $pdf, string $jobName, string $user, array $options = []): array
     {
         $body = $this->header(self::PRINT_JOB, 2)
@@ -74,6 +76,13 @@ final class Ipp
             . $this->attr(self::INTEGER, 'copies', [max(1, min(99, (int) ($options['copies'] ?? 1)))]);
         if (!empty($options['sides'])) {
             $body .= $this->attr(self::KEYWORD, 'sides', [(string) $options['sides']]);
+        }
+        if (($options['media_col'] ?? true) === false) {
+            if (!empty($options['media'])) {
+                $body .= $this->attr(self::keywordOrName((string) $options['media']), 'media', [(string) $options['media']]);
+            }
+            $result = $this->send($body . chr(self::END) . $pdf);
+            return $result['job'] + ['status' => $result['status']];
         }
         $members = [];
         if (!empty($options['media_type'])) {
@@ -98,7 +107,8 @@ final class Ipp
 
     private function header(int $operation, int $requestId): string
     {
-        return pack('CCnN', 2, 0, $operation, $requestId)
+        // IPP 1.1: verstehen auch ältere Geräte (z. B. Xerox WorkCentre 7556 kennt nur 1.0 und 1.1)
+        return pack('CCnN', 1, 1, $operation, $requestId)
             . chr(self::OPERATION)
             . $this->attr(self::CHARSET, 'attributes-charset', ['utf-8'])
             . $this->attr(self::LANGUAGE, 'attributes-natural-language', ['de'])
@@ -226,7 +236,8 @@ final class Ipp
                 $name = $attrName;
             }
             $value = match ($tag) {
-                self::INTEGER, self::ENUM => strlen($raw) === 4 ? unpack('N', $raw)[1] : 0,
+                self::INTEGER, self::ENUM => strlen($raw) === 4 ? unpack('N', $raw)[1] : (strlen($raw) === 1 ? ord($raw) : 0),
+                self::RANGE => strlen($raw) === 8 ? implode('-', unpack('N2', $raw)) : '',
                 self::BOOLEAN => $raw === "\x01",
                 default => $raw,
             };

@@ -14,7 +14,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $uri = 'ipp://' . $uri;
     }
     $settings['uri'] = mb_substr($uri, 0, 200);
-    foreach (['media_type', 'media_source'] as $key) {
+    foreach (['media_type', 'media_source', 'media'] as $key) {
         $settings[$key] = mb_substr(trim((string) ($_POST[$key] ?? $settings[$key])), 0, 100);
     }
     $sides = (string) ($_POST['sides'] ?? $settings['sides']);
@@ -37,8 +37,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 redirectWith('printer.php', 'Der Drucker hat geantwortet. Wähle unten Papierart und Fach.');
             }
             $pdf = (new PdfBuilder(store(), config('base_url')))->testPage(printOffset('dx'), printOffset('dy'));
-            $result = $ipp->printPdf($pdf, 'Kontaktkarten Testseite', identity()->actor(), ['copies' => 1, 'sides' => $settings['sides'],
-                'media_type' => $settings['media_type'], 'media_source' => $settings['media_source']]);
+            $result = $ipp->printPdf($pdf, 'Kontaktkarten Testseite', identity()->actor(), printerOptions($settings));
             redirectWith('printer.php', 'Testseite geschickt' . (isset($result['job-id'][0]) ? ' (Druckauftrag ' . (int) $result['job-id'][0] . ')' : '') . '.');
         } catch (IppError $e) {
             redirectWith('printer.php', $e->getMessage());
@@ -52,6 +51,8 @@ $settings = printerSettings();
 $caps = store()->setting('printer_caps');
 $attributes = $caps['attributes'] ?? [];
 $first = static fn (string $name): string => (string) ($attributes[$name][0] ?? '');
+// Ohne media-type/media-col (ältere Geräte) lässt sich nur die Papiergrösse wählen, nicht die Papiersorte
+$simple = $attributes !== [] && !isset($attributes['media-type-supported']) && !isset($attributes['media-col-supported']);
 
 // Auswahlliste: Werte des Druckers, der gespeicherte Wert bleibt auch dann wählbar, wenn er fehlt
 function printerSelect(string $name, array $values, string $current, string $empty): void
@@ -77,13 +78,19 @@ function printerSelect(string $name, array $values, string $current, string $emp
         <p class="hint">Bei Xerox meist <code>ipp://&lt;Adresse&gt;/ipp/print</code>. IPP muss am Drucker eingeschaltet sein. Leer lassen und speichern entfernt den Drucker.</p>
 
         <div class="row">
+            <?php if ($simple): ?>
+            <label>Papier<br><?php printerSelect('media', $attributes['media-supported'] ?? [], $settings['media'], 'Wie am Drucker eingestellt'); ?></label>
+            <?php else: ?>
             <label>Papierart<br><?php printerSelect('media_type', $attributes['media-type-supported'] ?? [], $settings['media_type'], 'Wie am Drucker eingestellt'); ?></label>
             <label>Fach<br><?php printerSelect('media_source', $attributes['media-source-supported'] ?? [], $settings['media_source'], 'Automatisch'); ?></label>
+            <?php endif ?>
             <label>Doppelseitig<br><select name="sides">
                 <?php foreach (['two-sided-long-edge', 'two-sided-short-edge', 'one-sided'] as $side): ?>
                     <option value="<?= h($side) ?>"<?= $side === $settings['sides'] ? ' selected' : '' ?>><?= h(Ipp::label($side)) ?></option>
                 <?php endforeach ?></select></label>
         </div>
+        <?php if ($simple): ?><p class="warn">Dieser Drucker kann über das Netz nur die Papiergrösse wählen, nicht die Papiersorte (z. B. Hochglanz).
+            Die Papiersorte stellst du am Drucker beim Fach ein.</p><?php endif ?>
         <p class="hint">Die Karten brauchen «Beidseitig, lange Kante». Die Papierart (z. B. schweres Hochglanzpapier, gestrichen) muss am Drucker auch für das Fach eingestellt sein.</p>
         <p>
             <button type="submit" name="action" value="save">Speichern</button>

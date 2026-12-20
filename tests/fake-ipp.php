@@ -6,7 +6,9 @@ file_put_contents((string) getenv('FAKE_IPP_LOG'), $body);
 $operation = unpack('n', substr($body, 2, 2))[1];
 $id = unpack('N', substr($body, 4, 4))[1];
 $attr = static fn (int $tag, string $name, string $value): string => pack('Cn', $tag, strlen($name)) . $name . pack('n', strlen($value)) . $value;
-$out = pack('CCnN', 2, 0, 0, $id) . "\x01" . $attr(0x47, 'attributes-charset', 'utf-8') . $attr(0x48, 'attributes-natural-language', 'de');
+// Wie der Xerox WorkCentre 7556: nur IPP 1.0/1.1
+$status = substr($body, 0, 2) === "\x01\x01" ? 0 : 0x0503;
+$out = pack('CCnN', 1, 1, $status, $id) . "\x01" . $attr(0x47, 'attributes-charset', 'utf-8') . $attr(0x48, 'attributes-natural-language', 'de');
 if ($operation === 0x000B) {
     $out .= "\x04" . $attr(0x41, 'printer-make-and-model', 'Xerox WorkCentre Test')
         . $attr(0x23, 'printer-state', pack('N', 3))
