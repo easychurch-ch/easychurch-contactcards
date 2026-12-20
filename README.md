@@ -84,6 +84,15 @@ Repository noch im Release-ZIP. Die App sucht sie zuerst im Datenordner unter `b
 
 Fehlt eine Datei, lassen Karte, Vorschau und Willkommensseite sie weg. `tools/build-zip.php` nimmt `assets/logos/` und den Schriftzug nie mit.
 
+## Drucken auf einem Drucker im Netz
+Unter Verwaltung → «Drucker im Netz» (Recht `admin`) die Adresse eintragen, z. B. `ipp://10.10.10.20/ipp/print` (Xerox). «Drucker prüfen» fragt den
+Drucker über IPP nach Modell, PDF-Unterstützung, Papierarten und Fächern. Daraus Papierart (z. B. «Schweres Hochglanzpapier (gestrichen)»), Fach und
+«Beidseitig, lange Kante» wählen. «Testseite drucken» schickt die Justierseite.
+
+Beim Auftrag erscheint dann neben «PDF herunterladen» der Knopf «Auf dem Drucker drucken». Die App schickt das PDF direkt per IPP (Port 631, ohne CUPS)
+mit Papierart, Fach, beidseitig, A4 und immer genau einem Exemplar. Drucken zählt wie Herunterladen (Warnung beim zweiten Mal, Protokoll `PRINT`).
+Voraussetzung: Der Server erreicht den Drucker, IPP ist am Drucker eingeschaltet und der Drucker nimmt PDF direkt an.
+
 ## QR-Code «Willkommen» und Statistik
 Der QR-Code jeder Karte zeigt auf `<Adresse>/welcome?cardnumber=2026-04-0016` (das Design steckt in der Nummer). Die App zählt den Scan und leitet
 dann auf die Adresse weiter, die in der Verwaltung bei der Karte unter «Weiterleitung nach dem Scan» steht (zum Beispiel

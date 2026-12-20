@@ -56,7 +56,7 @@ $offset = store()->setting('offset') ?? ['dx' => 0, 'dy' => 0];
         </a>
     <?php endforeach ?>
     </div>
-    <p><a class="button" href="card.php?new=1">Neue Karte gestalten</a> <a class="button plain" href="photos.php">Fotos verwalten</a></p>
+    <p><a class="button" href="card.php?new=1">Neue Karte gestalten</a> <a class="button plain" href="photos.php">Fotos verwalten</a> <a class="button plain" href="printer.php">Drucker im Netz</a></p>
 
     <h2>Standardwerte</h2>
     <form method="post" class="box">

@@ -1,0 +1,254 @@
+<?php
+declare(strict_types=1);
+
+// Kleiner IPP-Client (RFC 8010/8011) für den Druck direkt auf einen Netzwerkdrucker, ohne CUPS.
+// Nur was die App braucht: Drucker abfragen (Get-Printer-Attributes) und ein PDF drucken (Print-Job).
+
+final class IppError extends RuntimeException
+{
+}
+
+final class Ipp
+{
+    private const GET_PRINTER_ATTRIBUTES = 0x000B;
+    private const PRINT_JOB = 0x0002;
+
+    // Werte-Tags
+    private const OPERATION = 0x01;
+    private const JOB = 0x02;
+    private const END = 0x03;
+    private const PRINTER = 0x04;
+    private const INTEGER = 0x21;
+    private const BOOLEAN = 0x22;
+    private const ENUM = 0x23;
+    private const BEGIN_COLLECTION = 0x34;
+    private const TEXT = 0x41;
+    private const NAME = 0x42;
+    private const KEYWORD = 0x44;
+    private const URI = 0x45;
+    private const CHARSET = 0x47;
+    private const LANGUAGE = 0x48;
+    private const MIME = 0x49;
+    private const MEMBER_NAME = 0x4A;
+    private const END_COLLECTION = 0x37;
+
+    // Vom Drucker gefragt: was die Einstellungsseite anzeigt
+    public const WANTED = ['printer-make-and-model', 'printer-state', 'printer-state-message', 'printer-info', 'printer-location',
+        'document-format-supported', 'media-type-supported', 'media-source-supported', 'sides-supported', 'media-supported',
+        'media-ready', 'copies-supported'];
+
+    public function __construct(private readonly string $uri, private readonly int $timeout = 20)
+    {
+        if (!preg_match('#^ipps?://[^/\s]+(/\S*)?$#i', $uri)) {
+            throw new IppError('Die Druckeradresse muss mit ipp:// oder ipps:// beginnen, z. B. ipp://10.10.10.20/ipp/print');
+        }
+    }
+
+    // ipp://host/pfad -> http://host:631/pfad (ipps -> https)
+    public static function httpUrl(string $uri): string
+    {
+        $parts = parse_url($uri);
+        $secure = strtolower((string) ($parts['scheme'] ?? '')) === 'ipps';
+        $port = $parts['port'] ?? 631;
+        $host = (string) ($parts['host'] ?? '');
+        $host = str_contains($host, ':') ? "[$host]" : $host;
+        return ($secure ? 'https' : 'http') . "://$host:$port" . (($parts['path'] ?? '') !== '' ? $parts['path'] : '/ipp/print');
+    }
+
+    public function printerAttributes(): array
+    {
+        $body = $this->header(self::GET_PRINTER_ATTRIBUTES, 1)
+            . $this->attr(self::KEYWORD, 'requested-attributes', self::WANTED)
+            . chr(self::END);
+        return $this->send($body)['printer'];
+    }
+
+    // Druckt ein PDF. $options: copies, sides, media_type, media_source, media_size ('a4')
+    public function printPdf(string $pdf, string $jobName, string $user, array $options = []): array
+    {
+        $body = $this->header(self::PRINT_JOB, 2)
+            . $this->attr(self::NAME, 'requesting-user-name', [self::clean($user, 60) ?: 'contactcards'])
+            . $this->attr(self::NAME, 'job-name', [self::clean($jobName, 120)])
+            . $this->attr(self::MIME, 'document-format', ['application/pdf'])
+            . chr(self::JOB)
+            . $this->attr(self::INTEGER, 'copies', [max(1, min(99, (int) ($options['copies'] ?? 1)))]);
+        if (!empty($options['sides'])) {
+            $body .= $this->attr(self::KEYWORD, 'sides', [(string) $options['sides']]);
+        }
+        $members = [];
+        if (!empty($options['media_type'])) {
+            $members[] = $this->member(self::keywordOrName((string) $options['media_type']), 'media-type', (string) $options['media_type']);
+        }
+        if (!empty($options['media_source'])) {
+            $members[] = $this->member(self::keywordOrName((string) $options['media_source']), 'media-source', (string) $options['media_source']);
+        }
+        if (($options['media_size'] ?? 'a4') === 'a4') {
+            // A4 in Hundertstel-Millimetern
+            $members[] = $this->memberName('media-size') . pack('Cn', self::BEGIN_COLLECTION, 0) . pack('n', 0)
+                . $this->member(self::INTEGER, 'x-dimension', 21000) . $this->member(self::INTEGER, 'y-dimension', 29700)
+                . pack('Cnn', self::END_COLLECTION, 0, 0);
+        }
+        if ($members !== []) {
+            $body .= pack('Cn', self::BEGIN_COLLECTION, strlen('media-col')) . 'media-col' . pack('n', 0)
+                . implode('', $members) . pack('Cnn', self::END_COLLECTION, 0, 0);
+        }
+        $result = $this->send($body . chr(self::END) . $pdf);
+        return $result['job'] + ['status' => $result['status']];
+    }
+
+    private function header(int $operation, int $requestId): string
+    {
+        return pack('CCnN', 2, 0, $operation, $requestId)
+            . chr(self::OPERATION)
+            . $this->attr(self::CHARSET, 'attributes-charset', ['utf-8'])
+            . $this->attr(self::LANGUAGE, 'attributes-natural-language', ['de'])
+            . $this->attr(self::URI, 'printer-uri', [$this->uri]);
+    }
+
+    private function attr(int $tag, string $name, array $values): string
+    {
+        $out = '';
+        foreach (array_values($values) as $i => $value) {
+            $out .= $this->value($tag, $i === 0 ? $name : '', $value);
+        }
+        return $out;
+    }
+
+    private function value(int $tag, string $name, mixed $value): string
+    {
+        $data = match ($tag) {
+            self::INTEGER, self::ENUM => pack('N', (int) $value),
+            self::BOOLEAN => chr($value ? 1 : 0),
+            default => (string) $value,
+        };
+        return pack('Cn', $tag, strlen($name)) . $name . pack('n', strlen($data)) . $data;
+    }
+
+    private function memberName(string $name): string
+    {
+        return pack('Cnn', self::MEMBER_NAME, 0, strlen($name)) . $name;
+    }
+
+    private function member(int $tag, string $name, mixed $value): string
+    {
+        return $this->memberName($name) . $this->value($tag, '', $value);
+    }
+
+    // Standardwerte sind Schlüsselwörter (klein, mit Bindestrich); eigene Papiernamen des Druckers gehen als Name
+    private static function keywordOrName(string $value): int
+    {
+        return preg_match('/^[a-z0-9][a-z0-9._-]*$/', $value) ? self::KEYWORD : self::NAME;
+    }
+
+    private static function clean(string $text, int $max): string
+    {
+        return mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $text)), 0, $max);
+    }
+
+    private function send(string $body): array
+    {
+        if (!function_exists('curl_init')) {
+            throw new IppError('PHP-Erweiterung curl fehlt.');
+        }
+        $curl = curl_init(self::httpUrl($this->uri));
+        curl_setopt_array($curl, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/ipp', 'Accept: application/ipp', 'Expect:'],
+            CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => $this->timeout, CURLOPT_FOLLOWLOCATION => false,
+            // Drucker haben meist ein selbst ausgestelltes Zertifikat; es geht nur um das lokale Netz
+            CURLOPT_SSL_VERIFYPEER => false, CURLOPT_SSL_VERIFYHOST => 0]);
+        $response = curl_exec($curl);
+        $error = curl_error($curl);
+        $http = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+        curl_close($curl);
+        if ($response === false) {
+            throw new IppError('Drucker nicht erreichbar: ' . $error);
+        }
+        if ($http !== 200) {
+            throw new IppError("Der Drucker antwortet mit HTTP $http (stimmt der Pfad, z. B. /ipp/print?).");
+        }
+        $result = self::decode((string) $response);
+        if ($result['status'] >= 0x0400) {
+            $message = $result['operation']['status-message'][0] ?? '';
+            throw new IppError(sprintf('Der Drucker lehnt ab (Status 0x%04X%s).', $result['status'], $message !== '' ? ": $message" : ''));
+        }
+        return $result;
+    }
+
+    // Antwort zerlegen: Gruppen operation/printer/job mit Name => Liste von Werten. Sammlungen werden übersprungen.
+    public static function decode(string $data): array
+    {
+        if (strlen($data) < 8) {
+            throw new IppError('Ungültige Antwort des Druckers.');
+        }
+        $head = unpack('Cmajor/Cminor/nstatus/Nid', substr($data, 0, 8));
+        $groups = [0x01 => 'operation', 0x02 => 'job', 0x04 => 'printer', 0x05 => 'unsupported'];
+        $result = ['status' => $head['status'], 'operation' => [], 'job' => [], 'printer' => [], 'unsupported' => []];
+        $group = 'operation';
+        $name = '';
+        $depth = 0;
+        $pos = 8;
+        $length = strlen($data);
+        while ($pos < $length) {
+            $tag = ord($data[$pos++]);
+            if ($tag === self::END) {
+                break;
+            }
+            if ($tag < 0x10) {
+                $group = $groups[$tag] ?? 'other';
+                continue;
+            }
+            if ($pos + 2 > $length) {
+                break;
+            }
+            $nameLength = unpack('n', substr($data, $pos, 2))[1];
+            $pos += 2;
+            $attrName = substr($data, $pos, $nameLength);
+            $pos += $nameLength;
+            $valueLength = unpack('n', substr($data, $pos, 2))[1] ?? 0;
+            $pos += 2;
+            $raw = substr($data, $pos, $valueLength);
+            $pos += $valueLength;
+            if ($tag === self::BEGIN_COLLECTION) {
+                $depth++;
+                if ($attrName !== '') {
+                    $name = $attrName;
+                }
+                continue;
+            }
+            if ($tag === self::END_COLLECTION) {
+                $depth = max(0, $depth - 1);
+                continue;
+            }
+            if ($depth > 0) {
+                continue;
+            }
+            if ($attrName !== '') {
+                $name = $attrName;
+            }
+            $value = match ($tag) {
+                self::INTEGER, self::ENUM => strlen($raw) === 4 ? unpack('N', $raw)[1] : 0,
+                self::BOOLEAN => $raw === "\x01",
+                default => $raw,
+            };
+            if (isset($result[$group]) && is_array($result[$group])) {
+                $result[$group][$name][] = $value;
+            }
+        }
+        return $result;
+    }
+
+    // Lesbare Namen für bekannte Schlüsselwörter (PWG 5100.x); Unbekanntes bleibt wie vom Drucker gemeldet
+    public static function label(string $keyword): string
+    {
+        $known = [
+            'stationery' => 'Normalpapier', 'stationery-lightweight' => 'Leichtes Papier', 'stationery-heavyweight' => 'Schweres Papier',
+            'stationery-coated' => 'Gestrichenes Papier', 'stationery-heavyweight-coated' => 'Schweres gestrichenes Papier',
+            'stationery-glossy' => 'Hochglanzpapier', 'glossy' => 'Hochglanz', 'cardstock' => 'Karton', 'labels' => 'Etiketten',
+            'stationery-recycled' => 'Recyclingpapier', 'transparency' => 'Folie', 'envelope' => 'Umschlag',
+            'one-sided' => 'Einseitig', 'two-sided-long-edge' => 'Beidseitig, lange Kante', 'two-sided-short-edge' => 'Beidseitig, kurze Kante',
+            'auto' => 'Automatisch', 'main' => 'Hauptfach', 'manual' => 'Manuelle Zufuhr', 'by-pass-tray' => 'Zusatzzufuhr (Bypass)',
+            'tray-1' => 'Fach 1', 'tray-2' => 'Fach 2', 'tray-3' => 'Fach 3', 'tray-4' => 'Fach 4', 'tray-5' => 'Fach 5', 'tray-6' => 'Fach 6',
+        ];
+        return isset($known[$keyword]) ? $known[$keyword] . " ($keyword)" : $keyword;
+    }
+}
