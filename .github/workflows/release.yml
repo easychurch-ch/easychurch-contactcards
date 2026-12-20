@@ -1,10 +1,13 @@
 name: Release
 
-# Bei einem Tag wie v1.0.0 wird ein ZIP mit vendor und fonts gebaut und an das Release gehängt.
-# easychurch lädt beim Installieren aus GitHub dieses ZIP.
+# Ändert sich die Version in plugin.json auf main (oder von Hand gestartet), setzt der Workflow den Tag vX.Y.Z selbst
+# und hängt ein ZIP mit vendor und fonts an das Release. easychurch lädt beim Installieren aus GitHub dieses ZIP.
+# Gibt es den Tag schon, passiert nichts.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['plugin.json']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -14,16 +17,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Version lesen
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v$(jq -r .version plugin.json)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "$tag" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "$tag gibt es schon, nichts zu tun."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: shivammathur/setup-php@v2
+        if: steps.version.outputs.exists == 'false'
         with:
           php-version: '8.2'
           extensions: gd, mbstring, pdo_sqlite, zip, curl
           tools: composer:v2
-      - run: composer install --no-dev --optimize-autoloader --no-interaction
-      - run: php bin/fonts.php
-      - run: php tests/run.php
-      - run: php tools/build-zip.php --tag "$GITHUB_REF_NAME"
+      - if: steps.version.outputs.exists == 'false'
+        run: composer install --no-dev --optimize-autoloader --no-interaction
+      - if: steps.version.outputs.exists == 'false'
+        run: php bin/fonts.php
+      - if: steps.version.outputs.exists == 'false'
+        run: php tests/run.php
+      - if: steps.version.outputs.exists == 'false'
+        run: php tools/build-zip.php --tag "${{ steps.version.outputs.tag }}"
       - name: Release anlegen
+        if: steps.version.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "Kontaktkarten $GITHUB_REF_NAME" --generate-notes
+        run: gh release create "${{ steps.version.outputs.tag }}" dist/*.zip --target "$GITHUB_SHA" --title "Kontaktkarten ${{ steps.version.outputs.tag }}" --generate-notes
