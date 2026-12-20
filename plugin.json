@@ -1,0 +1,43 @@
+{
+  "id": "contactcards",
+  "name": "Kontaktkarten",
+  "version": "1.1.0",
+  "description": "Druckt Einladungskarten mit laufender Nummer, Willkommens-QR-Code und Gutschein für Kaffee und Gebäck. Die Cafeteria löst die Gutscheine ein.",
+  "php": ">=8.2",
+  "extensions": [
+    "pdo_sqlite",
+    "gd",
+    "mbstring",
+    "curl"
+  ],
+  "entry": "start.php",
+  "scopes": [
+    "user:self"
+  ],
+  "permissions": {
+    "view": "Karten drucken",
+    "redeem": "Gutscheine einlösen (Cafeteria)",
+    "admin": "Karten, Texte und Fotos verwalten"
+  },
+  "config": [
+    {
+      "key": "public_url",
+      "label": "Abweichende Adresse",
+      "type": "url",
+      "required": false,
+      "help": "Feste, kurze Adresse der App (Alias im Webserver). Sie steht in den QR-Codes der gedruckten Karten und lässt sich danach nicht mehr ändern. Leer: /plugins/contactcards des Portals."
+    },
+    {
+      "key": "data_dir",
+      "label": "Datenordner",
+      "type": "text",
+      "required": false,
+      "help": "Datenbank, Log, Geheimschlüssel und Fotos. Ausserhalb der abrufbaren Dateien und regelmässig sichern. Leer: plugin-data/contactcards neben dem Ordner plugins."
+    }
+  ],
+  "hooks": {
+    "install": "hooks/install.php",
+    "update": "hooks/update.php",
+    "uninstall": "hooks/uninstall.php"
+  }
+}

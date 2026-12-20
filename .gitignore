@@ -1,0 +1,26 @@
+# Wird beim Release gebaut
+/vendor/
+/fonts/
+/dist/
+
+# Eigene Konfiguration und Schlüssel, nie einchecken
+/config.local.php
+/easychurch.key.php
+
+# Daten (liegen normal ausserhalb des Ordners)
+/data/
+/contactcards-data/
+/plugin-data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.hash
+secret.key
+cardgeneration.log
+
+.DS_Store
+Thumbs.db
+
+# Gestaltung der Gemeinde (Logos, Schriftzug in Hertine): nicht frei verwendbar, liegt in <Datenordner>/brand/
+/assets/logos/
+/assets/photos/voucher-claim.png

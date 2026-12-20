@@ -1,0 +1,169 @@
+<?php
+// Einfache Tests ohne Framework:  php tests/run.php
+declare(strict_types=1);
+
+$tmp = sys_get_temp_dir() . '/contactcards-test-' . bin2hex(random_bytes(4));
+mkdir($tmp, 0777, true);
+putenv("CONTACTCARDS_DATA_DIR=$tmp/data");
+putenv('CONTACTCARDS_MODE=standalone');
+require __DIR__ . '/../src/bootstrap.php';
+
+$failed = 0;
+function check(string $name, bool $ok): void
+{
+    global $failed;
+    echo ($ok ? '  ok   ' : '  FAIL ') . $name . "\n";
+    $failed += $ok ? 0 : 1;
+}
+function throwsOf(callable $f): ?string
+{
+    try {
+        $f();
+    } catch (Throwable $e) {
+        return $e::class;
+    }
+    return null;
+}
+function jwt(array $claims, string $secret = 'geheim', string $alg = 'HS256'): string
+{
+    $head = Ticket::encode(json_encode(['alg' => $alg, 'typ' => 'JWT']));
+    $body = Ticket::encode(json_encode($claims));
+    return "$head.$body." . Ticket::encode(hash_hmac('sha256', "$head.$body", $secret, true));
+}
+$now = time();
+$good = ['iss' => 'easychurch', 'aud' => 'contactcards', 'sub' => '7', 'exp' => $now + 60, 'jti' => 'abc',
+    'user' => ['id' => '7', 'name' => 'Anna Muster', 'email' => 'a@example.ch', 'level' => 'staff', 'active' => true,
+        'permissions' => ['view']]];
+
+echo "Ticket\n";
+check('gültiges Ticket wird geprüft', Ticket::decode(jwt($good), 'geheim', 'contactcards', 'easychurch')['verified'] === true);
+check('ohne Secret: nicht geprüft', Ticket::decode(jwt($good), null, 'contactcards')['verified'] === false);
+check('falsches Secret', throwsOf(fn () => Ticket::decode(jwt($good, 'anders'), 'geheim', 'contactcards')) === TicketError::class);
+check('alg none wird abgelehnt', throwsOf(fn () => Ticket::decode(jwt($good, '', 'none'), 'geheim', 'contactcards')) === TicketError::class);
+check('abgelaufen', throwsOf(fn () => Ticket::decode(jwt(['exp' => $now - 60] + $good), 'geheim', 'contactcards')) === TicketError::class);
+check('exp zu weit in der Zukunft', throwsOf(fn () => Ticket::decode(jwt(['exp' => $now + 99999] + $good), 'geheim', 'contactcards')) === TicketError::class);
+check('andere App (aud)', throwsOf(fn () => Ticket::decode(jwt(['aud' => 'andere'] + $good), 'geheim', 'contactcards')) === TicketError::class);
+check('anderer Aussteller (iss)', throwsOf(fn () => Ticket::decode(jwt($good), 'geheim', 'contactcards', 'fremd')) === TicketError::class);
+check('jti fehlt', throwsOf(fn () => Ticket::decode(jwt(array_diff_key($good, ['jti' => 1])), 'geheim', 'contactcards')) === TicketError::class);
+check('kein JWT', throwsOf(fn () => Ticket::decode('abc', 'geheim', 'contactcards')) === TicketError::class);
+check('veränderte Nutzdaten', throwsOf(function () use ($good) {
+    [$h, , $s] = explode('.', jwt($good));
+    Ticket::decode("$h." . Ticket::encode(json_encode(['user' => ['permissions' => ['admin']]] + $good)) . ".$s", 'geheim', 'contactcards');
+}) === TicketError::class);
+
+echo "Rechte und Weiterleitung\n";
+$user = $good['user'];
+$login = PluginIdentity::loginFromTicketUser($user, 'contactcards', null, 100);
+check('view', $login !== null && $login['rights'] === ['view'] && $login['id'] === '7');
+check('Zuordnung statt Liste', PluginIdentity::loginFromTicketUser(['permissions' => ['redeem' => true, 'admin' => false]] + $user, 'contactcards', null, 100)['rights'] === ['redeem']);
+check('ohne Recht der App', PluginIdentity::loginFromTicketUser(['permissions' => ['plugin.contactcards.view']] + $user, 'contactcards', null, 100) === null);
+check('inaktiver Benutzer', PluginIdentity::loginFromTicketUser(['active' => false] + $user, 'contactcards', null, 100) === null);
+check('Name ohne Steuerzeichen', !str_contains(PluginIdentity::loginFromTicketUser(['name' => "A\tB\nC"] + $user, 'contactcards', null, 100)['name'], "\t"));
+check('Zielseite erlaubt', PluginIdentity::landingPath('manage.php') === 'manage.php' && PluginIdentity::landingPath('/job.php?id=3') === 'job.php?id=3');
+check('Zielseite: keine fremde Adresse', PluginIdentity::landingPath('https://evil.example/x') === 'index.php');
+check('Zielseite: kein Ausbruch', PluginIdentity::landingPath('../../etc/passwd') === 'index.php' && PluginIdentity::landingPath('start.php') === 'index.php');
+
+echo "Datenbank\n";
+// Alte Datenbank ohne Version und ohne user_id
+mkdir("$tmp/old", 0777, true);
+$old = new PDO("sqlite:$tmp/old/contactcards.sqlite");
+$old->exec('CREATE TABLE jobs (id INTEGER PRIMARY KEY, username TEXT NOT NULL, created_at TEXT NOT NULL, downloads INTEGER NOT NULL DEFAULT 0)');
+$old->exec("INSERT INTO jobs (username, created_at) VALUES ('alt', '2026-01-01')");
+$old = null;
+$store = new Store("$tmp/old");
+check('alte Datenbank wird migriert', $store->schemaVersion() === Store::SCHEMA);
+check('alter Auftrag bleibt', $store->job(1)['username'] === 'alt' && $store->job(1)['user_id'] === null);
+check('zweites Öffnen ändert nichts', (new Store("$tmp/old"))->schemaVersion() === Store::SCHEMA);
+$id = $store->createJob('Anna', ['01' => 5], 2026, '7');
+check('Auftrag mit Portal-ID', $store->job($id)['user_id'] === '7' && count($store->jobsOfUser('7')) === 1 && $store->jobsOfUser('8') === []);
+check('Ticket nur einmal', $store->useTicket('t1', $now + 60) === true && $store->useTicket('t1', $now + 60) === false);
+
+echo "Portal-Schnittstelle\n";
+$seen = [];
+$client = new PortalClient('http://portal/api/plugin/v1', 'schluessel', function (string $url, array $headers, string $body) use (&$seen): array {
+    $seen = [$url, $headers, $body];
+    return [200, '{"user":{"id":"7"}}'];
+});
+check('Ticket einlösen', $client->redeemTicket('xyz')['user']['id'] === '7' && $seen[0] === 'http://portal/api/plugin/v1/ticket'
+    && in_array('Authorization: Bearer schluessel', $seen[1], true) && $seen[2] === '{"ticket":"xyz"}');
+check('Ablehnung', throwsOf(fn () => (new PortalClient('http://p', 'k', fn () => [401, '{}']))->redeemTicket('x')) === PortalError::class);
+check('ohne Schlüssel', throwsOf(fn () => new PortalClient('http://p', '')) === PortalError::class);
+check('Benutzerliste und Mail nicht freigeschaltet', throwsOf(fn () => (new PluginDirectory())->users()) === NotAvailable::class
+    && throwsOf(fn () => (new PluginMailer())->send('a@b.ch', 's', 't')) === NotAvailable::class);
+
+echo "Hooks\n";
+require __DIR__ . '/../src/Hooks.php';
+$ts = (string) $now;
+$sig = 'sha256=' . hash_hmac('sha256', $ts . '.{"a":1}', 'geheim');
+check('Signatur gültig', hookSignatureValid('{"a":1}', $sig, 'geheim', $ts));
+check('Signatur: anderer Inhalt', !hookSignatureValid('{"a":2}', $sig, 'geheim', $ts));
+check('Signatur: ohne Zeitstempel im Inhalt (alt) falsch', !hookSignatureValid('{"a":1}', 'sha256=' . hash_hmac('sha256', '{"a":1}', 'geheim'), 'geheim', $ts));
+check('Signatur: falscher Zeitstempel', !hookSignatureValid('{"a":1}', $sig, 'geheim', (string) ($now - 1)));
+check('Signatur: zu alt', !hookSignatureValid('{"a":1}', 'sha256=' . hash_hmac('sha256', ($now - 400) . '.{"a":1}', 'geheim'), 'geheim', (string) ($now - 400)));
+check('Signatur: leer/ohne Secret', !hookSignatureValid('{"a":1}', '', 'geheim', $ts) && !hookSignatureValid('{"a":1}', $sig, '', $ts));
+
+echo "Weiterleitung\n";
+check('https erlaubt', cleanRedirect('https://www.pfimi-sg.ch/welcome-04') === 'https://www.pfimi-sg.ch/welcome-04');
+check('javascript/ftp/relativ/leer abgelehnt', cleanRedirect('javascript:alert(1)') === '' && cleanRedirect('ftp://a.ch/') === '' && cleanRedirect('/x') === '' && cleanRedirect('') === '' && cleanRedirect("https://a.ch/ x") === '');
+check('Herkunft angehängt', redirectTarget('https://a.ch/x', '04') === 'https://a.ch/x?utm_source=karte&utm_medium=qr&utm_campaign=karte-04');
+check('bestehende Query und Anker bleiben', redirectTarget('https://a.ch/x?y=1#top', '04') === 'https://a.ch/x?y=1&utm_source=karte&utm_medium=qr&utm_campaign=karte-04#top');
+check('ohne Adresse keine Weiterleitung', redirectTarget('', '04') === null);
+
+echo "Willkommensseiten\n";
+$def = landingDefaults();
+check('alle Karten mit Vorschlag haben Titel und Einleitung', count(array_filter($def, fn ($p) => isset($p['ok']['h1'], $p['ok']['lead']))) === count($def));
+check('Felder von ok und draft überschneiden sich nie', array_reduce($def, fn ($c, $p) => $c && array_intersect_key($p['ok'], $p['draft']) === [], true));
+check('alle Schlüssel sind bekannte Felder', array_reduce($def, fn ($c, $p) => $c && array_diff(array_keys($p['ok'] + $p['draft']), array_keys(landingFields())) === [], true));
+$m = mergeFields(['ok' => ['a' => 'A'], 'draft' => ['b' => 'B']], [], ['a', 'b', 'c']);
+check('Vorschlag: ok freigegeben, draft Entwurf, Rest fehlt', $m['a'] === ['v' => 'A', 'draft' => false] && $m['b'] === ['v' => 'B', 'draft' => true] && !isset($m['c']));
+$m = mergeFields(['ok' => ['a' => 'A'], 'draft' => ['b' => 'B']], ['a' => ['v' => 'X'], 'b' => ['v' => 'Y', 'ok' => true], 'c' => ['v' => '', 'ok' => true]], ['a', 'b', 'c']);
+check('gespeichert: ohne Haken Entwurf, mit Haken freigegeben, leer bleibt leer', $m['a'] === ['v' => 'X', 'draft' => true] && $m['b'] === ['v' => 'Y', 'draft' => false] && $m['c']['v'] === '');
+check('Entwurf wird mit Hinweis markiert und maskiert', str_contains(lt(['x' => ['v' => '<b>', 'draft' => true]], 'x'), 'class="dr"') && str_contains(lt(['x' => ['v' => '<b>', 'draft' => true]], 'x'), '&lt;b&gt;') && !str_contains(lt(['x' => ['v' => 'ok', 'draft' => false]], 'x'), 'dr'));
+$s = landingStrings('de') + ['lang' => 'de'];
+check('nächster Gottesdienst: Sonntag vor Beginn heute, danach in einer Woche', str_contains(nextService($s, new DateTimeImmutable('2026-12-20 09:00', new DateTimeZone('Europe/Zurich'))), '20. Dezember') && str_contains(nextService($s, new DateTimeImmutable('2026-12-20 10:00', new DateTimeZone('Europe/Zurich'))), '27. Dezember') && str_contains(nextService($s, new DateTimeImmutable('2026-12-23', new DateTimeZone('Europe/Zurich'))), '27. Dezember'));
+
+echo "Gestaltung der Gemeinde (Logos, Schriftzug)\n";
+$brandDir = config('data_dir') . '/brand/logos';
+check('ohne Logo: keine Datei', is_file(APP_DIR . '/assets/logos/blau.svg') || brandFile('logos/blau.svg') === null);
+$ids = array_keys(designs());
+$pdf = (new PdfBuilder(store(), 'https://karten.example.ch'))->cards([['number' => date('Y') . '-' . $ids[0] . '-0001', 'design' => $ids[0]]], 0.0, 0.0, 'Test');
+check('Karte entsteht auch ohne Logos und Schriftzug', str_starts_with($pdf, '%PDF'));
+mkdir($brandDir, 0777, true);
+file_put_contents("$brandDir/blau.svg", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 510 215"><rect width="510" height="215"/></svg>');
+check('Logo aus dem Datenordner hat Vorrang', brandFile('logos/blau.svg') === "$brandDir/blau.svg");
+check('Logo aus dem Datenordner wird eingebettet', str_starts_with((string) brandSrc('logos/blau.svg'), 'data:image/svg+xml;base64,'));
+
+echo "Konfiguration\n";
+putenv('CONTACTCARDS_MODE=plugin');
+putenv('CONTACTCARDS_DATA_DIR');
+$_SERVER += ['HTTP_HOST' => 'kirche.example.ch'];
+$_SERVER['SCRIPT_NAME'] = '/easychurch/plugins/contactcards/welcome/_page.php';
+unset($_SERVER['HTTPS']);
+$plugin = require __DIR__ . '/../config.php';
+check('Adresse aus dem Pfad', $plugin['base_url'] === 'http://kirche.example.ch/easychurch/plugins/contactcards'
+    && $plugin['portal_url'] === 'http://kirche.example.ch/easychurch' && $plugin['api_url'] === 'http://kirche.example.ch/easychurch/api/plugin/v1');
+check('eigener Sitzungsname', $plugin['session_name'] === 'contactcards_session');
+check('Datenordner nicht unter plugins/', str_ends_with($plugin['data_dir'], '/plugin-data/contactcards'));
+putenv('CONTACTCARDS_BASE_URL=https://karten.example.ch/');
+check('Kurzadresse hat Vorrang', (require __DIR__ . '/../config.php')['base_url'] === 'https://karten.example.ch');
+putenv('CONTACTCARDS_BASE_URL');
+$_SERVER['SCRIPT_NAME'] = '/irgendwo/index.php';
+check('Plugin ohne Adresse: Fehler', throwsOf(fn () => require __DIR__ . '/../config.php') === RuntimeException::class);
+putenv('CONTACTCARDS_MODE=quatsch');
+check('Unbekannter Betrieb', throwsOf(fn () => require __DIR__ . '/../config.php') === RuntimeException::class);
+
+// Aufräumen (unter Windows müssen die Datenbanken zuerst geschlossen sein)
+$store = $client = null;
+gc_collect_cycles();
+$rm = static function (string $path) use (&$rm): void {
+    foreach (glob($path . '/{,.}*', GLOB_BRACE) ?: [] as $f) {
+        if (in_array(basename($f), ['.', '..'], true)) {
+            continue;
+        }
+        is_dir($f) ? $rm($f) : unlink($f);
+    }
+    @rmdir($path);
+};
+$rm($tmp);
+echo $failed === 0 ? "\nAlle Tests bestanden.\n" : "\n$failed Test(s) fehlgeschlagen.\n";
+exit($failed === 0 ? 0 : 1);

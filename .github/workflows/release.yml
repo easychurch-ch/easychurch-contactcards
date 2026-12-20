@@ -1,0 +1,29 @@
+name: Release
+
+# Bei einem Tag wie v1.0.0 wird ein ZIP mit vendor und fonts gebaut und an das Release gehängt.
+# easychurch lädt beim Installieren aus GitHub dieses ZIP.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: gd, mbstring, pdo_sqlite, zip, curl
+          tools: composer:v2
+      - run: composer install --no-dev --optimize-autoloader --no-interaction
+      - run: php bin/fonts.php
+      - run: php tests/run.php
+      - run: php tools/build-zip.php --tag "$GITHUB_REF_NAME"
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "Kontaktkarten $GITHUB_REF_NAME" --generate-notes

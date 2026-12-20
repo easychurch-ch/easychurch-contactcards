@@ -1,0 +1,141 @@
+# Kontaktkarten
+
+Druckt die Faltkarten der Pfimi – Kirche Waldau: 5 Karten (170 × 53 mm, gefalzt 85 × 53) pro A4-Blatt, 10 mm Rand, 2 mm Schnittfuge, doppelseitig, mit laufender
+Nummer, Willkommens-QR-Code und Gutschein (mit Prüf-QR-Code). Die Cafeteria löst die Gutscheine ein.
+
+Die App läuft in zwei Betriebsarten (`mode`):
+
+| | `standalone` (Standard) | `plugin` |
+|---|---|---|
+| Anmeldung | eigene PINs (`admin`, `cafeteria`), Drucken ohne Anmeldung | Start-Ticket vom Portal easychurch, keine eigene Anmeldung |
+| Benutzer | freie Namenseingabe | Name und ID aus dem Portal |
+| Rechte | zwei PIN-Zugänge | `view`, `redeem`, `admin` (Kurznamen in `user.permissions`) |
+| Daten | eigener Datenordner | eigener Datenordner, kein Zugriff auf die Datenbank des Portals |
+
+Anmeldung, Benutzerliste und Mailversand stecken hinter kleinen Adaptern (`src/Platform/`): `Identity`, `UserDirectory`, `Mailer`, je ein
+Standalone- und ein Plugin-Adapter. Die Seiten rufen nur `identity()`, `isAdmin()`, `isStaff()` und `requireRight()` auf.
+
+## Installation eigenständig
+Braucht PHP 8.2+ mit `pdo_sqlite`, `gd`, `mbstring`, `curl` und Apache mit `mod_rewrite`.
+
+    composer install --no-dev
+    php bin/fonts.php
+    php bin/set-pin.php              # PIN für «admin»
+    php bin/set-pin.php cafeteria    # PIN für «cafeteria»
+
+## Installation als Plugin in easychurch
+Entweder aus GitHub (easychurch nimmt das ZIP des Releases) oder als ZIP von Hand. Das ZIP enthält `vendor` und `fonts`, auf dem Server
+braucht es keinen Build-Schritt. Danach in easychurch die Rechte vergeben und die Scopes bestätigen (nur `user:self`).
+
+- **Einstieg:** `start.php?ec_ticket=…&ec_path=…`. Das Ticket ist ein JWT (HS256, 60 Sekunden, einmalig) mit `iss`, `aud` (= Plugin-ID),
+  `sub`, `exp`, `jti` und `user` (`id`, `name`, `email`, `level`, `active`, `permissions`), bei übernommener Identität auch `impersonated_by`.
+  Die App prüft die Signatur (mit `secret` aus `easychurch.key.php`), Ablauf, `aud` und `iss`, merkt sich die `jti` und löst das Ticket einmal über
+  `POST /api/plugin/v1/ticket` beim Portal ein (`Authorization: Bearer <api_key>`). Dann öffnet sie ihre eigene Sitzung
+  (`contactcards_session`, Cookie-Pfad der App). `ec_path` darf nur auf eine feste Liste von Seiten der App zeigen.
+- **Rechte:** `view` druckt Karten (nur die eigenen Aufträge), `redeem` löst Gutscheine ein, `admin` verwaltet und darf alles.
+- **Öffentliche Seiten:** `welcome/NN` und `vouchercheck` (die QR-Codes der Karten) sind ohne Anmeldung unter
+  `/easychurch/plugins/contactcards/…` erreichbar, nicht unter `/apps/…`.
+- **Feste Adresse:** Die Adresse steht in den QR-Codes und lässt sich nach dem Druck nicht mehr ändern. Darum eine kurze, feste Adresse über
+  einen Alias im Webserver einrichten und in der Konfiguration unter «Abweichende Adresse» (`public_url`) eintragen. Ohne Angabe gilt
+  `<Portal>/plugins/contactcards`.
+- **Hooks** (`plugin.json`): easychurch ruft sie über das Web auf (POST mit JSON). Jedes Skript prüft `X-Easychurch-Signature`
+  (`sha256=` + HMAC-SHA256 über `<X-Easychurch-Timestamp>.<roher Inhalt>` mit `secret`, höchstens 5 Minuten alt) und antwortet mit Status 200 und JSON. `install` und `update` legen den Datenordner an und führen die
+  Schema-Schritte aus. `uninstall` löscht Daten nur bei `keep_data: false`; gedruckte Gutscheine gelten nur, solange Datenbank und `secret.key` da sind.
+  Von Hand auf der Kommandozeile: `php hooks/install.php`, `php hooks/uninstall.php --purge`.
+
+## Einstellungen
+Rangfolge: Umgebungsvariable `CONTACTCARDS_<NAME>` → `config.local.php` (Vorlage `config.example.php`, nicht im Git) →
+`easychurch.key.php` (vom Portal angelegt: `api_key`, `secret`, `api_url`, `portal_url`, `app_url`) → Konfigurationsmaske des Portals
+(`GET /api/plugin/v1/config`, 60 s zwischengespeichert) → Vorgabe.
+
+| Name | Bedeutung |
+|---|---|
+| `mode` | `standalone` oder `plugin` |
+| `base_url` (auch `public_url`) | öffentliche Adresse. **Vor dem Druck echter Karten festlegen**, sie steht in den QR-Codes |
+| `data_dir` | Datenordner mit `contactcards.sqlite`, `cardgeneration.log`, `secret.key`, Fotos. Eigenständig `C:\laragon\contactcards-data`, im Plugin `plugin-data/contactcards` neben dem Ordner `plugins`. **Sichern:** Ohne `secret.key` gilt kein gedruckter Gutschein mehr |
+| `api_key`, `portal_url`, `api_url` | Zugang zur Plugin-API v1 (`api_key` steht in `easychurch.key.php`; `api_url` nur setzen, wenn der Server das Portal nicht über die öffentliche Adresse erreicht) |
+| `secret`, `ticket_issuer` | Geheimnis für Ticket (HS256) und Hooks sowie erwarteter Aussteller |
+| `session_name` | Sitzungsname (Plugin: `contactcards_session`) |
+
+## Datenbank
+Versioniertes Schema (`PRAGMA user_version`, `Store::migrate`). Schritte nur anhängen, nie ändern. Beim ersten Öffnen einer älteren Datenbank
+laufen die fehlenden Schritte automatisch.
+
+## Release
+`plugin.json` enthält die Version. Ein Tag `vX.Y.Z` (muss zur Version passen) löst `.github/workflows/release.yml` aus: Abhängigkeiten
+installieren, Tests, `php tools/build-zip.php`, Release mit `dist/contactcards-X.Y.Z.zip` (`plugin.json` im Wurzelordner). Lokal:
+
+    composer install --no-dev --optimize-autoloader
+    php bin/fonts.php
+    php tests/run.php
+    php tools/build-zip.php
+
+In easychurch: Systemadministration → Plugins → «Aus GitHub» → `easychurch-ch/easychurch-contactcards`. Das Repository ist öffentlich, ein Token braucht es nicht.
+
+## Gestaltung der Gemeinde (Logos, Schriftzug)
+Die Logos und der Schriftzug «Gemeinschaft mit Menschen» (Schrift Hertine, «Personal Use») sind nicht frei verwendbar und darum weder im
+Repository noch im Release-ZIP. Die App sucht sie zuerst im Datenordner unter `brand/`, dann unter `assets/`:
+
+| Datei | Verwendung |
+|---|---|
+| `brand/logos/blau.svg`, `brand/logos/weiss.svg` | Logo auf Vorder- und Rückseite, Gutschein, Kopf der Willkommensseite (Seitenverhältnis 510 × 215) |
+| `brand/photos/voucher-claim.png` | Schriftzug auf dem deutschen Gutschein (1400 × 480 px, durchsichtig), erzeugen mit `php bin/claim.php "<Pfad zur Hertine.otf>"` |
+
+Fehlt eine Datei, lassen Karte, Vorschau und Willkommensseite sie weg. `tools/build-zip.php` nimmt `assets/logos/` und den Schriftzug nie mit.
+
+## QR-Code «Willkommen» und Statistik
+Der QR-Code jeder Karte zeigt auf `<Adresse>/welcome?cardnumber=2026-04-0016` (das Design steckt in der Nummer). Die App zählt den Scan und leitet
+dann auf die Adresse weiter, die in der Verwaltung bei der Karte unter «Weiterleitung nach dem Scan» steht (zum Beispiel
+`https://www.pfimi-sg.ch/welcome-04`). Angehängt werden nur `utm_source=karte&utm_medium=qr&utm_campaign=karte-04`, nie die Kartennummer.
+Ist nichts eingetragen, zeigt die App eine einfache Willkommensseite. Die Weiterleitung lässt sich jederzeit ändern, auch für schon gedruckte Karten.
+Ältere Adressen `welcome/NN?cardnumber=…` funktionieren weiter. Die Zahlen je Kartentyp (gedruckt, Scans, gescannte Karten, eingelöst) stehen in der Verwaltung.
+Die Adresse muss ohne Anmeldung erreichbar sein, also die Plugin-Adresse `…/easychurch/plugins/contactcards`, nicht die Portal-Seite `…/apps/contactcards`.
+
+## Willkommensseiten
+Ohne eingestellte Weiterleitung zeigt `welcome` eine eigene Seite zur Karte (Gestaltung nach pfimi-sg.ch, `landing.css`): Foto, Einleitung, drei Punkte,
+Schritte für den ersten Besuch mit Zeit, Adresse, Route und Kalenderdatei (`ics.php`), häufige Fragen, Kontakt und Bibelvers.
+Texte: `src/landing-defaults.php` (Vorschläge). In der Verwaltung (Statistik-Tabelle → «Bearbeiten», `page.php`) lässt sich jedes Feld ändern.
+Die Gemeindeangaben (Zeit, Adresse, Geschenk, Livestream, Ansprechperson, Telefon, E-Mail) gelten für alle Seiten einer Sprache.
+**Entwurfsstatus:** Erfundene Vorschläge sind Entwürfe und erscheinen gelb mit dem Hinweis «Die gelb eingefärbten Daten sind Entwurfsdaten für die Vorschau …».
+Ein Feld gilt als freigegeben, wenn es in der Verwaltung angehakt ist («Speichern und alles freigeben» setzt alle). Leere Felder erscheinen nicht.
+Vorschau für Admins ohne Zählung und ohne Weiterleitung: `welcome/NN?preview=1`.
+
+## Nummern
+`Jahr-Design-Laufnummer`, z. B. `2026-01-0001`; Zähler je Jahr und Design. Auf dem Gutschein steht zusätzlich
+eine Prüfziffer (Luhn). Gültig bis Ende des Folgejahres.
+
+## Einlösen (Cafeteria)
+Eigenständig: zwei Zugänge mit eigenem PIN (6 bis 12 Ziffern), am Server setzen oder ändern:
+
+    php bin/set-pin.php              «admin»: Verwaltung und Einlösen
+    php bin/set-pin.php cafeteria    «cafeteria»: nur Einlösen
+
+Danach den Code auf dem Gutschein scannen und «Cafeteria: anmelden» wählen, oder `/login.php` öffnen und die
+Nummer von Hand eingeben. Die Anmeldung gilt 4 Stunden. Nach 5 Fehlversuchen pro Gerät (30 insgesamt) ist die Anmeldung
+15 Minuten gesperrt. Öffentlich nur mit HTTPS betreiben. Im Plugin öffnet das Cafeteria-Team die App im Portal (Recht `redeem`).
+
+## Verwaltung
+Startseite → «Admin-Login» (eigenständig) oder im Portal mit dem Recht `admin`. Dort: vorgeschlagenes Set, Standard-Justierung,
+Texte für alle Karten, Texte/Farbe/Foto je Karte, neue Karten und eigene Fotos. Das Layout ist nicht änderbar.
+Vorgaben stehen in `src/content.php`, Änderungen in der Datenbank, eigene Fotos in `<Datenordner>/photos`.
+Karten werden nicht gelöscht, nur ausgeblendet (gedruckte Gutscheine verweisen darauf).
+
+Gutschein: Foto `assets/photos/voucher.jpg` und Schriftzug `brand/photos/voucher-claim.png` im Datenordner (siehe oben).
+
+## Mehrsprachige Karte
+Das Foto der Karte 11 mit den vier Sprachzeilen ist ein fertiges Bild (`assets/photos/sprachen.jpg`), weil TCPDF Arabisch, Amharisch und
+Tamil nicht richtig setzt. Nach einer Änderung in `bin/languages.html` neu erzeugen: in Chrome headless mit `--window-size=1760,800 --screenshot`
+aufnehmen und auf 1760 × 644 px zuschneiden.
+
+## Vorschau am Bildschirm
+`src/preview.php` baut die Büchlein-Ansicht der Druckseite mit denselben Massen wie `PdfBuilder`. Ändert sich dort das Layout, auch hier anpassen.
+
+## Noch offen
+- Die Fotos sind teils KI-Entwürfe und vor dem echten Druck zu ersetzen.
+- Wortlaut der Bibelverse und der Übersetzungen auf Karte 11 prüfen.
+- `users:read` (Benutzerliste) und `mail:send` sind als Adapter vorbereitet, aber nicht freigeschaltet.
+
+## Lizenz
+[PolyForm Noncommercial License 1.0.0](LICENSE), wie easychurch. Erlaubt ist jede nicht-kommerzielle Nutzung, ausdrücklich auch durch Kirchen,
+Vereine und andere gemeinnützige Organisationen. Kommerzielle Nutzung braucht eine eigene Lizenz – Anfrage an info@easychurch.ch.
+Nicht unter dieser Lizenz: die Logos und der Schriftzug der Gemeinde (nicht im Repository), Montserrat (SIL Open Font License), TCPDF (LGPL).

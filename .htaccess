@@ -1,0 +1,16 @@
+Options -Indexes -MultiViews
+# /welcome (ohne Schrägstrich) ist ein Adressname und kein Ordner: nicht auf /welcome/ umleiten
+DirectorySlash Off
+DirectoryIndex index.php
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Interne Ordner und Dateien sind nicht abrufbar
+    RewriteRule ^(src|vendor|bin|fonts|tools|tests|data|\.git|\.github)(/|$) - [F,L]
+    RewriteRule ^(config(\.local|\.example)?\.php|easychurch\.key\.php|plugin\.json|composer\.(json|lock)|README\.md|\.gitignore)$ - [F,L]
+    # Kurze Adressen aus den QR-Codes
+    RewriteCond %{REQUEST_FILENAME}.php -f
+    RewriteRule ^welcome/([0-9]{2})/?$ welcome/$1.php [L,QSA]
+    RewriteRule ^welcome/([0-9]{2})/?$ welcome/_page.php?design=$1 [L,QSA]
+    RewriteRule ^welcome/?$ welcome.php [L,QSA]
+    RewriteRule ^vouchercheck/?$ vouchercheck.php [L,QSA]
+</IfModule>
