@@ -51,7 +51,7 @@ Rangfolge: Umgebungsvariable `CONTACTCARDS_<NAME>` → `config.local.php` (Vorla
 | Name | Bedeutung |
 |---|---|
 | `mode` | `standalone` oder `plugin` |
-| `base_url` (auch `public_url`) | öffentliche Adresse. **Vor dem Druck echter Karten festlegen**, sie steht in den QR-Codes |
+| `base_url` (auch `public_url`) | öffentliche Adresse für die QR-Codes. Ohne Eintrag die Adresse, unter der die App läuft (nie fest im Code). Sie darf sich nach dem Druck nicht mehr ändern |
 | `data_dir` | Datenordner mit `contactcards.sqlite`, `cardgeneration.log`, `secret.key`, Fotos. Eigenständig `C:\laragon\contactcards-data`, im Plugin `plugin-data/contactcards` neben dem Ordner `plugins`. **Sichern:** Ohne `secret.key` gilt kein gedruckter Gutschein mehr |
 | `api_key`, `portal_url`, `api_url` | Zugang zur Plugin-API v1 (`api_key` steht in `easychurch.key.php`; `api_url` nur setzen, wenn der Server das Portal nicht über die öffentliche Adresse erreicht) |
 | `secret`, `ticket_issuer` | Geheimnis für Ticket (HS256) und Hooks sowie erwarteter Aussteller |

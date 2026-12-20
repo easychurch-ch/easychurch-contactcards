@@ -149,6 +149,15 @@ check('Kurzadresse hat Vorrang', (require __DIR__ . '/../config.php')['base_url'
 putenv('CONTACTCARDS_BASE_URL');
 $_SERVER['SCRIPT_NAME'] = '/irgendwo/index.php';
 check('Plugin ohne Adresse: Fehler', throwsOf(fn () => require __DIR__ . '/../config.php') === RuntimeException::class);
+putenv('CONTACTCARDS_MODE=standalone');
+$_SERVER['HTTPS'] = 'on';
+$_SERVER['SCRIPT_NAME'] = '/karten/welcome/_page.php';
+$_SERVER['SCRIPT_FILENAME'] = dirname(__DIR__) . '/welcome/_page.php';
+check('eigenständig: Adresse der laufenden App (aus Unterordner)', (require __DIR__ . '/../config.php')['base_url'] === 'https://kirche.example.ch/karten');
+$_SERVER['SCRIPT_NAME'] = '/index.php';
+$_SERVER['SCRIPT_FILENAME'] = dirname(__DIR__) . '/index.php';
+check('eigenständig: Adresse im Wurzelordner', (require __DIR__ . '/../config.php')['base_url'] === 'https://kirche.example.ch');
+unset($_SERVER['HTTPS']);
 putenv('CONTACTCARDS_MODE=quatsch');
 check('Unbekannter Betrieb', throwsOf(fn () => require __DIR__ . '/../config.php') === RuntimeException::class);
 

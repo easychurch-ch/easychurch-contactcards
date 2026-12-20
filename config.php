@@ -78,7 +78,16 @@ if ($baseUrl === null) {
             throw new RuntimeException('Die öffentliche Adresse (public_url) ist nicht eingestellt und lässt sich nicht ableiten.');
         }
     } else {
-        $baseUrl = 'http://localhost/contactcards';
+        // Eigenständig: Adresse der laufenden App (Schema, Host, Ordner der App), nie fest im Code
+        $baseUrl = '';
+        if (isset($_SERVER['HTTP_HOST'], $_SERVER['SCRIPT_NAME'], $_SERVER['SCRIPT_FILENAME'])) {
+            $scriptDir = str_replace('\\', '/', dirname((string) $_SERVER['SCRIPT_NAME']));
+            $below = str_replace('\\', '/', substr((string) realpath(dirname((string) $_SERVER['SCRIPT_FILENAME'])), strlen((string) realpath(__DIR__))));
+            if ($below !== '' && str_ends_with($scriptDir, $below)) {
+                $scriptDir = substr($scriptDir, 0, -strlen($below));
+            }
+            $baseUrl = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https://' : 'http://') . $_SERVER['HTTP_HOST'] . rtrim($scriptDir, '/');
+        }
     }
 }
 $portalUrl = rtrim((string) $pick('portal_url', $derived['portal'] ?? ''), '/');
