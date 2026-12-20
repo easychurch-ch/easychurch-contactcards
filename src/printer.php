@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 // Netzwerkdrucker: Einstellungen (in der Datenbank, nur Admin) und Druck eines Auftrags über IPP.
 
-const PRINTER_DEFAULTS = ['uri' => '', 'media_type' => '', 'media_source' => '', 'media' => '', 'sides' => 'two-sided-long-edge'];
+const PRINTER_DEFAULTS = ['uri' => '', 'media_type' => '', 'media_source' => '', 'media' => '', 'xerox_media_type' => '', 'sides' => 'two-sided-long-edge'];
 
 function printerSettings(): array
 {
@@ -16,7 +16,7 @@ function printerOptions(array $settings): array
     $attributes = store()->setting('printer_caps')['attributes'] ?? [];
     $mediaCol = $attributes === [] || isset($attributes['media-col-supported']) || isset($attributes['media-type-supported']);
     return ['copies' => 1, 'sides' => $settings['sides'], 'media_col' => $mediaCol, 'media' => $settings['media'],
-        'media_type' => $settings['media_type'], 'media_source' => $settings['media_source']];
+        'media_type' => $settings['media_type'], 'media_source' => $settings['media_source'], 'xerox_media_type' => $settings['xerox_media_type']];
 }
 
 function printerReady(): bool

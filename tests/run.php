@@ -160,6 +160,12 @@ check('Druck: IPP 1.1 (ältere Xerox)', substr($sent, 0, 2) === "\x01\x01");
 $ipp->printPdf('%PDF-1.4 alt', 'Auftrag 2', 'Anna', ['sides' => 'two-sided-long-edge', 'media_col' => false, 'media' => 'iso-a4-white', 'media_type' => 'glossy']);
 $sent2 = (string) file_get_contents($ippLog);
 check('Druck ohne media-col: nur «media»', str_contains($sent2, "\x44\x00\x05media\x00\x0ciso-a4-white") && !str_contains($sent2, 'media-col') && !str_contains($sent2, 'glossy'));
+$ipp->printPdf('%PDF-1.4 glanz', 'Auftrag 3', 'Anna', ['sides' => 'two-sided-long-edge', 'media_col' => false, 'xerox_media_type' => 'HeavyGlossy']);
+$sent3 = (string) file_get_contents($ippLog);
+check('Xerox-Kopf: Papiersorte, Duplex, PDF danach', str_contains($sent3, 'application/octet-stream')
+    && str_contains($sent3, "\x1B%-12345X@PJL JOB NAME=\"Auftrag 3\"\r\n@PJL COMMENT XRXbegin\r\n@PJL COMMENT OID_ATT_DEFAULT_MEDIUM_TYPE \"HeavyGlossy\";")
+    && str_contains($sent3, "@PJL SET BINDING=LONGEDGE\r\n@PJL ENTER LANGUAGE=PDF\r\n%PDF-1.4 glanz\x1B%-12345X@PJL EOJ"));
+check('Xerox-Kopf: nur bekannte Papiersorten', throwsOf(fn () => Ipp::xeroxPjl('%PDF', "Glanz\r\n@PJL", '', 'x')) === IppError::class);
 check('Druck: immer nur ein Exemplar', str_contains($sent, "\x21\x00\x06copies\x00\x04" . pack('N', 1)));
 proc_terminate($server);
 check('Drucker nicht erreichbar: verständlicher Fehler', throwsOf(fn () => (new Ipp('ipp://127.0.0.1:1/ipp/print', 2))->printerAttributes()) === IppError::class);

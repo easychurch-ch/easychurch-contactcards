@@ -18,6 +18,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $settings[$key] = mb_substr(trim((string) ($_POST[$key] ?? $settings[$key])), 0, 100);
     }
     $sides = (string) ($_POST['sides'] ?? $settings['sides']);
+    $xerox = (string) ($_POST['xerox_media_type'] ?? $settings['xerox_media_type']);
+    $settings['xerox_media_type'] = in_array($xerox, Ipp::XEROX_MEDIA_TYPES, true) ? $xerox : '';
     $settings['sides'] = in_array($sides, ['two-sided-long-edge', 'two-sided-short-edge', 'one-sided'], true) ? $sides : 'two-sided-long-edge';
 
     try {
@@ -89,8 +91,14 @@ function printerSelect(string $name, array $values, string $current, string $emp
                     <option value="<?= h($side) ?>"<?= $side === $settings['sides'] ? ' selected' : '' ?>><?= h(Ipp::label($side)) ?></option>
                 <?php endforeach ?></select></label>
         </div>
-        <?php if ($simple): ?><p class="warn">Dieser Drucker kann über das Netz nur die Papiergrösse wählen, nicht die Papiersorte (z. B. Hochglanz).
-            Die Papiersorte stellst du am Drucker beim Fach ein.</p><?php endif ?>
+        <div class="row">
+            <label>Xerox-Papiersorte (Druckkopf)<br><select name="xerox_media_type"><option value="">Keine</option>
+                <?php foreach (Ipp::XEROX_MEDIA_TYPES as $type): ?>
+                    <option value="<?= h($type) ?>"<?= $type === $settings['xerox_media_type'] ? ' selected' : '' ?>><?= h($type) ?></option>
+                <?php endforeach ?></select></label>
+        </div>
+        <p class="hint">Nur für Xerox WorkCentre/AltaLink, die die Papiersorte nicht über IPP anbieten (z. B. WorkCentre 7556). «HeavyGlossy» entspricht
+            schwerem Hochglanzpapier. Am Drucker muss ein Fach mit dieser Papiersorte belegt sein, sonst hält der Drucker an und verlangt das Papier.</p>
         <p class="hint">Die Karten brauchen «Beidseitig, lange Kante». Die Papierart (z. B. schweres Hochglanzpapier, gestrichen) muss am Drucker auch für das Fach eingestellt sein.</p>
         <p>
             <button type="submit" name="action" value="save">Speichern</button>

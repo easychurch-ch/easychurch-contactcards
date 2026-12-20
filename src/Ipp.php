@@ -65,17 +65,20 @@ final class Ipp
     }
 
     // Druckt ein PDF. $options: copies, sides, media_type, media_source, media_size ('a4'), media (Schlüssel wie iso-a4-white),
-    // media_col (false bei Geräten ohne media-col: dann nur 'media')
+    // media_col (false bei Geräten ohne media-col: dann nur 'media'), xerox_media_type (Papiersorte im Xerox-PJL-Kopf, z. B. HeavyGlossy)
     public function printPdf(string $pdf, string $jobName, string $user, array $options = []): array
     {
         $body = $this->header(self::PRINT_JOB, 2)
             . $this->attr(self::NAME, 'requesting-user-name', [self::clean($user, 60) ?: 'contactcards'])
             . $this->attr(self::NAME, 'job-name', [self::clean($jobName, 120)])
-            . $this->attr(self::MIME, 'document-format', ['application/pdf'])
+            . $this->attr(self::MIME, 'document-format', [!empty($options['xerox_media_type']) ? 'application/octet-stream' : 'application/pdf'])
             . chr(self::JOB)
             . $this->attr(self::INTEGER, 'copies', [max(1, min(99, (int) ($options['copies'] ?? 1)))]);
         if (!empty($options['sides'])) {
             $body .= $this->attr(self::KEYWORD, 'sides', [(string) $options['sides']]);
+        }
+        if (!empty($options['xerox_media_type'])) {
+            $pdf = self::xeroxPjl($pdf, (string) $options['xerox_media_type'], (string) ($options['sides'] ?? ''), $jobName);
         }
         if (($options['media_col'] ?? true) === false) {
             if (!empty($options['media'])) {
@@ -142,6 +145,30 @@ final class Ipp
     private function member(int $tag, string $name, mixed $value): string
     {
         return $this->memberName($name) . $this->value($tag, '', $value);
+    }
+
+    // Papiersorten im PJL-Kopf der Xerox WorkCentre 75xx (PDL Reference Guide, gross/klein beachten)
+    public const XEROX_MEDIA_TYPES = ['HeavyGlossy', 'HeavyGlossy2', 'LightGlossy', 'LightGlossy2', 'Cardstock', 'HeavyWeight2',
+        'LightCardStock', 'LightCardStock2', 'Standard', 'Bond', 'Recycled', 'Custom1', 'Custom2', 'Custom3', 'Custom4', 'Custom5', 'Custom6', 'Custom7'];
+
+    // PDF in einen Xerox-PJL-Kopf packen: Papiersorte und Duplex. Der Drucker erkennt das PDF danach selbst (ENTER LANGUAGE=PDF).
+    public static function xeroxPjl(string $pdf, string $mediaType, string $sides, string $jobName): string
+    {
+        if (!in_array($mediaType, self::XEROX_MEDIA_TYPES, true)) {
+            throw new IppError("Unbekannte Xerox-Papiersorte «{$mediaType}».");
+        }
+        $uel = "\x1B%-12345X";
+        $name = str_replace('"', "'", self::clean($jobName, 80));
+        $lines = ['@PJL JOB NAME="' . $name . '"', '@PJL COMMENT XRXbegin', '@PJL COMMENT OID_ATT_DEFAULT_MEDIUM_TYPE "' . $mediaType . '";'];
+        $lines[] = '@PJL COMMENT XRXend';
+        if ($sides !== '') {
+            $lines[] = '@PJL SET DUPLEX=' . ($sides === 'one-sided' ? 'OFF' : 'ON');
+            if ($sides !== 'one-sided') {
+                $lines[] = '@PJL SET BINDING=' . ($sides === 'two-sided-long-edge' ? 'LONGEDGE' : 'SHORTEDGE');
+            }
+        }
+        $lines[] = '@PJL ENTER LANGUAGE=PDF';
+        return $uel . implode("\r\n", $lines) . "\r\n" . $pdf . $uel . '@PJL EOJ NAME="' . $name . '"' . "\r\n" . $uel;
     }
 
     // Standardwerte sind Schlüsselwörter (klein, mit Bindestrich); eigene Papiernamen des Druckers gehen als Name

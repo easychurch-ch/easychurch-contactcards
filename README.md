@@ -93,6 +93,10 @@ Beim Auftrag erscheint dann neben «PDF herunterladen» der Knopf «Auf dem Druc
 mit Papierart, Fach, beidseitig, A4 und immer genau einem Exemplar. Drucken zählt wie Herunterladen (Warnung beim zweiten Mal, Protokoll `PRINT`).
 Voraussetzung: Der Server erreicht den Drucker, IPP ist am Drucker eingeschaltet und der Drucker nimmt PDF direkt an.
 
+Ältere Geräte (z. B. Xerox WorkCentre 7556) sprechen nur IPP 1.1 und bieten über IPP keine Papiersorten an. Dafür gibt es die «Xerox-Papiersorte
+(Druckkopf)»: Die App setzt vor das PDF einen Xerox-PJL-Kopf mit `OID_ATT_DEFAULT_MEDIUM_TYPE` (z. B. `HeavyGlossy` für schweres Hochglanzpapier) und
+Duplex und schickt beides als `application/octet-stream` über IPP. Am Drucker muss ein Fach mit dieser Papiersorte belegt sein.
+
 ## QR-Code «Willkommen» und Statistik
 Der QR-Code jeder Karte zeigt auf `<Adresse>/welcome?cardnumber=2026-04-0016` (das Design steckt in der Nummer). Die App zählt den Scan und leitet
 dann auf die Adresse weiter, die in der Verwaltung bei der Karte unter «Weiterleitung nach dem Scan» steht (zum Beispiel
