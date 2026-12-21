@@ -34,27 +34,37 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     }
                     $found = discoverPrinters($networks);
                 }
+                // Mehrere Adressen nacheinander prüfen: die Treffer sammeln sich, bis man sie freigibt
+                $keep = $action === 'probe' && !isset($networks) ? ($_SESSION['printer_found']['items'] ?? []) : [];
+                $found = array_values(array_column(array_merge($keep, $found), null, 'uri'));
                 $_SESSION['printer_found'] = ['at' => date('c'), 'networks' => $networks ?? [], 'items' => $found];
                 redirectWith('printer.php', $found === [] ? 'Kein Drucker gefunden' . (isset($networks) ? ' (' . implode(', ', $networks) . ')' : '') . '. Ist IPP am Drucker eingeschaltet? Sonst die IP-Adresse eingeben.'
-                    : count($found) . ' Drucker gefunden. Wähle «Einrichten» beim richtigen Gerät.');
+                    : count($found) . ' Drucker gefunden. Wähle aus, welche du freigeben willst.');
             case 'add':
-                $uri = (string) ($_POST['uri'] ?? '');
+                // Einen oder mehrere gefundene Drucker freigeben
+                $uris = array_map('strval', (array) ($_POST['uris'] ?? []));
                 $offered = array_column($_SESSION['printer_found']['items'] ?? [], 'uri');
-                if (!in_array($uri, $offered, true)) {
-                    redirectWith('printer.php', 'Bitte den Drucker zuerst suchen oder prüfen.');
+                $uris = array_values(array_intersect($uris, $offered));
+                if ($uris === []) {
+                    redirectWith('printer.php', 'Wähle mindestens einen gefundenen Drucker aus.');
                 }
-                $answer = probePrinter($uri);
-                $existing = [];
-                foreach ($printers as $i => $printer) {
-                    if (strcasecmp($printer['uri'], $answer['uri']) === 0) {
-                        [$existing, $index] = [$printer, $i];
+                $names = [];
+                foreach ($uris as $uri) {
+                    $answer = probePrinter($uri);
+                    $index = null;
+                    $existing = [];
+                    foreach ($printers as $i => $printer) {
+                        if (strcasecmp($printer['uri'], $answer['uri']) === 0) {
+                            [$existing, $index] = [$printer, $i];
+                        }
                     }
+                    $printer = printerFromAnswer($answer['uri'], $answer['attributes'], $existing === [] ? [] : array_diff_key($existing, ['model' => 1, 'location' => 1]));
+                    $index === null ? $printers[] = $printer : $printers[$index] = $printer;
+                    $names[] = "«{$printer['name']}» (Papier: " . printerPaperLabel($printer) . ')';
                 }
-                $printer = printerFromAnswer($answer['uri'], $answer['attributes'], $existing === [] ? [] : array_diff_key($existing, ['model' => 1, 'location' => 1]));
-                $index === null ? $printers[] = $printer : $printers[$index] = $printer;
                 saveNetPrinters($printers);
-                $_SESSION['printer_found']['items'] = array_values(array_filter($_SESSION['printer_found']['items'], static fn (array $f): bool => $f['uri'] !== $uri));
-                redirectWith('printer.php', "«{$printer['name']}» ist eingerichtet. Papier: " . printerPaperLabel($printer) . '.');
+                $_SESSION['printer_found']['items'] = array_values(array_filter($_SESSION['printer_found']['items'], static fn (array $f): bool => !in_array($f['uri'], $uris, true)));
+                redirectWith('printer.php', 'Freigegeben: ' . implode(', ', $names) . '. Beim Auftrag kann man jetzt direkt darauf drucken.');
         }
 
         if ($index === null) {
@@ -66,6 +76,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 $printer['name'] = mb_substr(trim((string) ($_POST['name'] ?? '')), 0, 80) ?: $printer['model'];
                 foreach (['media_type', 'media_source', 'media'] as $key) {
                     $printer[$key] = mb_substr(trim((string) ($_POST[$key] ?? $printer[$key])), 0, 100);
+                }
+                // Eigener Papiername, genau wie er am Drucker heisst (z. B. «Schweres Hochglanzpapier (gestrichen)»)
+                $typed = mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string) ($_POST['media_type_name'] ?? ''))), 0, 100);
+                if ($typed !== '') {
+                    $printer['media_type'] = $typed;
                 }
                 $xerox = (string) ($_POST['xerox_media_type'] ?? '');
                 $printer['xerox_media_type'] = in_array($xerox, Ipp::XEROX_MEDIA_TYPES, true) ? $xerox : '';
@@ -90,7 +105,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             case 'remove':
                 unset($printers[$index]);
                 saveNetPrinters($printers);
-                redirectWith('printer.php', "«{$printer['name']}» entfernt." . ($printers === [] ? ' Es gibt nur noch den Download.' : ''));
+                redirectWith('printer.php', "Freigabe für «{$printer['name']}» aufgehoben." . ($printers === [] ? ' Es gibt nur noch den Download.' : ''));
         }
     } catch (IppError $e) {
         redirectWith('printer.php', $e->getMessage());
@@ -118,7 +133,7 @@ function printerSelect(string $name, array $values, string $current, string $emp
 }
 ?>
 <main class="wide">
-    <p class="hint">Eingerichtete Drucker stehen beim Auftrag zur Verfügung («Auf dem Drucker drucken»). Der Server muss den Drucker im Netz erreichen
+    <p class="hint">Freigegebene Drucker stehen beim Auftrag zur Verfügung («Auf dem Drucker drucken»). Der Server muss den Drucker im Netz erreichen
         (IPP, Port 631; am Drucker eingeschaltet). Ohne Drucker gibt es nur den Download.</p>
 
     <h2>Drucker hinzufügen</h2>
@@ -135,19 +150,23 @@ function printerSelect(string $name, array $values, string $current, string $emp
             Ein anderes Netz durchsuchen: Bereich wie <code>10.10.10.0/24</code> eingeben und «Prüfen».</p>
     </form>
     <?php if ($found !== []): ?>
-    <div class="box"><table>
-        <tr><th>Gefunden</th><th>Modell</th><th>Standort</th><th></th></tr>
-        <?php foreach ($found as $item): ?>
-        <tr><td><code><?= h($item['uri']) ?></code></td><td><?= h($item['model'] ?: '–') ?></td><td><?= h($item['location'] ?: '–') ?></td>
-            <td><?php if (in_array(strtolower($item['uri']), $known, true)): ?>schon eingerichtet<?php else: ?>
-                <form method="post"><?= csrfField() ?><input type="hidden" name="uri" value="<?= h($item['uri']) ?>">
-                    <button type="submit" name="action" value="add">Einrichten</button></form><?php endif ?></td></tr>
+    <form method="post" class="box">
+        <?= csrfField() ?>
+        <h3 style="margin-top:0">Gefundene Drucker</h3>
+        <table>
+        <tr><th></th><th>Adresse</th><th>Modell</th><th>Standort</th></tr>
+        <?php foreach ($found as $item): $done = in_array(strtolower($item['uri']), $known, true); ?>
+        <tr><td><?php if ($done): ?>✓<?php else: ?><input type="checkbox" name="uris[]" value="<?= h($item['uri']) ?>" checked aria-label="Freigeben"><?php endif ?></td>
+            <td><code><?= h($item['uri']) ?></code></td><td><?= h($item['model'] ?: '–') ?><?= $done ? ' <span class="hint">(schon freigegeben)</span>' : '' ?></td><td><?= h($item['location'] ?: '–') ?></td></tr>
         <?php endforeach ?>
-    </table></div>
+        </table>
+        <p><button type="submit" name="action" value="add">Ausgewählte Drucker freigeben</button></p>
+        <p class="hint">Freigegebene Drucker stehen allen zur Verfügung, die Karten drucken dürfen. Papier und Doppelseitig legst du danach unten je Drucker fest.</p>
+    </form>
     <?php endif ?>
 
-    <h2>Eingerichtete Drucker</h2>
-    <?php if ($printers === []): ?><p class="hint">Noch kein Drucker eingerichtet.</p><?php endif ?>
+    <h2>Freigegebene Drucker</h2>
+    <?php if ($printers === []): ?><p class="hint">Noch kein Drucker freigegeben. Oben IP-Adresse eingeben und «Prüfen» oder «Im Netz suchen».</p><?php endif ?>
     <?php foreach ($printers as $i => $printer):
         $attributes = $printer['attributes'];
         $first = static fn (string $name): string => (string) ($attributes[$name][0] ?? '');
@@ -169,6 +188,7 @@ function printerSelect(string $name, array $values, string $current, string $emp
             <label>Papier<br><?php printerSelect('media', $attributes['media-supported'] ?? [], $printer['media'], 'Wie am Drucker eingestellt'); ?></label>
             <?php else: ?>
             <label>Papier<br><?php printerSelect('media_type', $attributes['media-type-supported'] ?? [], $printer['media_type'], 'Wie am Drucker eingestellt'); ?></label>
+            <label>oder Papiername<br><input name="media_type_name" maxlength="100" placeholder="<?= h(PRINTER_PAPER) ?>"></label>
             <label>Fach<br><?php printerSelect('media_source', $attributes['media-source-supported'] ?? [], $printer['media_source'], 'Automatisch'); ?></label>
             <?php endif ?>
             <label>Doppelseitig<br><select name="sides">
@@ -186,7 +206,7 @@ function printerSelect(string $name, array $values, string $current, string $emp
             <button type="submit" name="action" value="test" class="secondary">Testseite drucken</button>
             <button type="submit" name="action" value="check" class="secondary">Neu prüfen</button>
             <?php if ($i > 0): ?><button type="submit" name="action" value="default" class="secondary">Als Standard</button><?php endif ?>
-            <button type="submit" name="action" value="remove" class="secondary">Entfernen</button>
+            <button type="submit" name="action" value="remove" class="secondary">Freigabe aufheben</button>
         </p>
     </form>
     <?php endforeach ?>

@@ -45,6 +45,16 @@ adminStart('Verwaltung');
 $offset = store()->setting('offset') ?? ['dx' => 0, 'dy' => 0];
 ?>
 <main class="wide">
+    <h2>Drucker</h2>
+    <div class="box">
+        <?php $netPrinters = netPrinters(); if ($netPrinters === []): ?>
+        <p>Noch kein Drucker freigegeben. Mit einem Drucker im Netz kann man beim Auftrag direkt drucken statt das PDF herunterzuladen.</p>
+        <?php else: ?>
+        <p>Freigegeben: <?php foreach ($netPrinters as $i => $p): ?><?= $i > 0 ? ', ' : '' ?><strong><?= h($p['name']) ?></strong> (<?= h(printerPaperLabel($p)) ?>)<?php endforeach ?></p>
+        <?php endif ?>
+        <p><a class="button" href="printer.php">Drucker einrichten</a></p>
+    </div>
+
     <h2>Karten im Set</h2>
     <p class="hint">Texte, Farbe und Foto lassen sich ändern, das Layout bleibt fest. Änderungen gelten auch für Nachdrucke und die Willkommensseiten.</p>
     <div class="grid">
@@ -56,7 +66,8 @@ $offset = store()->setting('offset') ?? ['dx' => 0, 'dy' => 0];
         </a>
     <?php endforeach ?>
     </div>
-    <p><a class="button" href="card.php?new=1">Neue Karte gestalten</a> <a class="button plain" href="photos.php">Fotos verwalten</a> <a class="button plain" href="printer.php">Drucker im Netz</a></p>
+    <p><a class="button" href="card.php?new=1">Neue Karte gestalten</a> <a class="button plain" href="photos.php">Fotos verwalten</a></p>
+
 
     <h2>Standardwerte</h2>
     <form method="post" class="box">
