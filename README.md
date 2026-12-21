@@ -85,16 +85,16 @@ Repository noch im Release-ZIP. Die App sucht sie zuerst im Datenordner unter `b
 Fehlt eine Datei, lassen Karte, Vorschau und Willkommensseite sie weg. `tools/build-zip.php` nimmt `assets/logos/` und den Schriftzug nie mit.
 
 ## Drucken auf einem Drucker im Netz
-Unter Verwaltung → «Drucker im Netz» (Recht `admin`) einen Drucker einrichten:
+Unter Verwaltung → Drucker → «Drucker einrichten» (Recht `admin`):
 
 - **IP-Adresse oder Name** eingeben und «Prüfen» (am schnellsten). Die App fragt per IPP unter `/ipp/print`, `/ipp` und `/` nach.
   Eine ganze Adresse wie `ipps://drucker.local/ipp/print` geht auch, ebenso ein Bereich wie `10.10.10.0/24`.
 - **«Im Netz suchen»**: Die App fragt alle Geräte im Netz des Servers (je Netzwerkkarte die Nachbarn im /24) an Port 631 an und dann jedes
   antwortende Gerät nach Modell und Standort. Dauert einige Sekunden.
-- Beim erkannten Drucker «Einrichten». Er steht danach beim Auftrag zur Verfügung. Es können mehrere Drucker eingerichtet sein; der erste ist der
-  Standard («Als Standard»), beim Auftrag gibt es dann eine Auswahl.
+- Mehrere Adressen nacheinander prüfen sammelt die Treffer. Die gewünschten Drucker ankreuzen und «Ausgewählte Drucker freigeben». Sie stehen danach
+  beim Auftrag zur Verfügung. Der erste ist der Standard («Als Standard»), bei mehreren gibt es beim Auftrag eine Auswahl. «Freigabe aufheben» nimmt ihn weg.
 
-Je Drucker wählt der Administrator Papier, Fach und Doppelseitig. Vorgabe beim Einrichten: **Schweres Hochglanzpapier (gestrichen)**, beidseitig an der
+Je Drucker wählt der Administrator Papier (aus der Liste des Druckers oder als eigener Papiername, genau wie am Drucker), Fach und Doppelseitig. Vorgabe beim Einrichten: **Schweres Hochglanzpapier (gestrichen)**, beidseitig an der
 langen Kante. Bietet der Drucker Papierarten über IPP an, nimmt die App die passendste (schwer, glänzend, gestrichen); «Testseite drucken» schickt die Justierseite.
 
 Beim Auftrag erscheint neben «PDF herunterladen» der Knopf «Auf dem Drucker drucken». Die App schickt das PDF direkt per IPP (Port 631, ohne CUPS)
