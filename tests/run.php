@@ -88,8 +88,25 @@ check('Ticket einlösen', $client->redeemTicket('xyz')['user']['id'] === '7' && 
     && in_array('Authorization: Bearer schluessel', $seen[1], true) && $seen[2] === '{"ticket":"xyz"}');
 check('Ablehnung', throwsOf(fn () => (new PortalClient('http://p', 'k', fn () => [401, '{}']))->redeemTicket('x')) === PortalError::class);
 check('ohne Schlüssel', throwsOf(fn () => new PortalClient('http://p', '')) === PortalError::class);
-check('Benutzerliste und Mail nicht freigeschaltet', throwsOf(fn () => (new PluginDirectory())->users()) === NotAvailable::class
-    && throwsOf(fn () => (new PluginMailer())->send('a@b.ch', 's', 't')) === NotAvailable::class);
+check('Benutzerliste ohne Portal', throwsOf(fn () => (new PluginDirectory())->users()) === NotAvailable::class);
+$pages = [];
+$directory = new PluginDirectory(new PortalClient('http://portal/api/plugin/v1', 'k', function (string $url) use (&$pages): array {
+    $pages[] = $url;
+    $page = str_ends_with($url, '&page=2') ? 2 : 1;
+    return [200, json_encode(['data' => [['id' => $page, 'name' => "P$page", 'email' => "p$page@x.ch", 'active' => true, 'permissions' => $page === 1 ? ['view', 'admin'] : ['view']]],
+        'meta' => ['page' => $page, 'last_page' => 2]])];
+}));
+$listed = $directory->users();
+check('Benutzerliste seitenweise mit Rechten', count($listed) === 2 && $listed[0]['permissions'] === ['view', 'admin'] && count($pages) === 2
+    && str_contains($pages[0], '/users?active=1&per_page=200&page=1'));
+$mailSeen = [];
+$mailer = new PluginMailer(new PortalClient('http://portal/api/plugin/v1', 'schluessel', function (string $url, array $headers, string $body) use (&$mailSeen): array {
+    $mailSeen = [$url, json_decode($body, true)];
+    return [200, '{"ok":true,"sent":2}'];
+}));
+check('Mail über das Portal', $mailer->send(['a@b.ch', 'c@d.ch'], 'Betreff', 'Text') && $mailSeen[0] === 'http://portal/api/plugin/v1/mail'
+    && $mailSeen[1] === ['to' => ['a@b.ch', 'c@d.ch'], 'subject' => 'Betreff', 'text' => 'Text']);
+check('Mail ohne Empfänger', $mailer->send([], 's', 't') === false);
 
 echo "Hooks\n";
 require __DIR__ . '/../src/Hooks.php';
@@ -173,6 +190,33 @@ check('Adresse prüfen: Unsinn abgelehnt', throwsOf(fn () => probePrinter('10.10
 $scan = discoverPrinters(['127.0.0.1/32'], $port, 1.0);
 check('Im Netz suchen: Drucker gefunden', count($scan) === 1 && $scan[0]['model'] === 'Xerox WorkCentre Test');
 check('Im Netz suchen: leerer Bereich', discoverPrinters(['127.0.0.2/32'], 1, 0.5) === []);
+$queue = $ipp->jobs();
+check('Warteschlange: Aufträge einzeln', count($queue) === 2 && $queue[1]['job-id'][0] === 4711 && $queue[1]['job-state'][0] === 5 && Ipp::jobState(5) === 'Wird gedruckt');
+saveNetPrinters([printerFromAnswer($probe['uri'], $probe['attributes'])]);
+$fakeId = netPrinter()['id'];
+$qJob = store()->createJob('Queue', ['01' => 5]);
+store()->addPrintout($qJob, $fakeId, 'Sekretariat', 4711, 'Queue');
+store()->addPrintout($qJob, $fakeId, 'Sekretariat', 4600, 'Queue');
+store()->addPrintout($qJob, $fakeId, 'Sekretariat', 4500, 'Queue');
+[$states, $queueErrors] = printQueue(store()->printoutsOf([$qJob]));
+check('Warteschlange: Zustand je Ausdruck', $queueErrors === [] && $states[2]['state'] === 'Wird gedruckt' && $states[2]['active'] && $states[2]['ahead'] === 1
+    && $states[1]['state'] === 'Gedruckt' && $states[0]['state'] === 'Erledigt');
+check('Wartende Ausdrucke vor der Abfrage', count(store()->pendingPrintouts()) === 3);
+refreshPendingPrintouts();
+$pending = store()->pendingPrintouts();
+check('Erledigte abgehakt, offener bleibt', count($pending) === 1 && (int) $pending[0]['printer_job'] === 4711);
+$mailText = renderPrintNotify(PRINT_NOTIFY_TEXT, $pending);
+check('E-Mail-Text mit Liste', str_contains($mailText, "- Auftrag $qJob: 5 Karten (1 A4-Blatt/Blätter) von Queue")
+    && str_contains($mailText, 'Drucker «Sekretariat», Papier Schweres Hochglanzpapier (gestrichen), Druckauftrag 4711') && str_contains($mailText, '/printqueue.php')
+    && renderPrintNotify('{anzahl} warten', $pending) === '1 warten');
+store()->saveSetting('print_notify', ['emails' => ['sekretariat@example.ch'], 'subject' => '', 'text' => 'Eigener Text {anzahl}']);
+check('Empfänger eigenständig aus der Liste, eigener Text', printNotifyRecipients() === [[['name' => 'sekretariat@example.ch', 'email' => 'sekretariat@example.ch']], null]
+    && printNotifySettings()['text'] === 'Eigener Text {anzahl}' && printNotifySettings()['subject'] === PRINT_NOTIFY_SUBJECT);
+check('Adressen prüfen', parseEmails("a@b.ch, A@B.ch\nfalsch") === [['a@b.ch'], ['falsch']]);
+store()->saveSetting('print_notify_last', ['date' => date('Y-m-d')]);
+check('Erinnerung höchstens einmal pro Tag', dailyPrintReminder() === []);
+store()->deleteSetting('printers');
+store()->deleteSetting('print_notify');
 $added = printerFromAnswer($probe['uri'], $probe['attributes']);
 check('Neuer Drucker: Standardpapier schweres Hochglanzpapier (gestrichen)', $added['media_type'] === 'Schweres Hochglanzpapier (gestrichen)'
     && $added['sides'] === 'two-sided-long-edge' && $added['xerox_media_type'] === '' && $added['name'] === 'Xerox WorkCentre Test');
@@ -194,6 +238,9 @@ check('Alte Einstellung (ein Drucker) wird übernommen', printerReady() && count
 saveNetPrinters([...$old, printerFromAnswer('ipp://10.10.10.21/ipp', ['media-type-supported' => ['stationery-heavyweight-coated']])]);
 check('Mehrere Drucker, erster ist Standard', count(netPrinters()) === 2 && netPrinter()['uri'] === 'ipp://10.10.10.20/ipp/print'
     && netPrinter(printerId('ipp://10.10.10.21/ipp'))['media_type'] === 'stationery-heavyweight-coated' && netPrinter('gibtsnicht') === null);
+$named = array_merge(PRINTER_FIELDS, ['xerox_media_type' => 'Custom1', 'custom_names' => printerCustomNames(['Custom1' => ' A4, Hochglanz 120G ', 'Custom9' => 'x', 'Custom2' => "A\r\nB"])]);
+check('Eigene Papiernamen Custom1–7', $named['custom_names'] === ['Custom1' => 'A4, Hochglanz 120G', 'Custom2' => 'A B']
+    && printerPaperLabel($named) === 'A4, Hochglanz 120G (Custom1)' && printerXeroxLabel($named, 'Custom3') === 'Custom3');
 check('Drucker ohne Modell heisst wie die Adresse', netPrinters()[1]['name'] === '10.10.10.21');
 
 echo "Konfiguration\n";

@@ -67,6 +67,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 redirectWith('printer.php', 'Freigegeben: ' . implode(', ', $names) . '. Beim Auftrag kann man jetzt direkt darauf drucken.');
         }
 
+        if ($action === 'notify') {
+            [$emails, $invalid] = parseEmails((string) ($_POST['emails'] ?? ''));
+            if ($invalid !== []) {
+                redirectWith('printer.php', 'Nicht gespeichert, ungültige Adresse: ' . implode(', ', array_slice($invalid, 0, 3)));
+            }
+            $subject = mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string) ($_POST['subject'] ?? ''))), 0, 200);
+            $text = mb_substr(str_replace("\r\n", "\n", trim((string) ($_POST['text'] ?? ''))), 0, 5000);
+            store()->saveSetting('print_notify', ['emails' => $emails,
+                'subject' => $subject === PRINT_NOTIFY_SUBJECT ? '' : $subject, 'text' => $text === trim(PRINT_NOTIFY_TEXT) ? '' : $text]);
+            redirectWith('printer.php', 'E-Mail bei Druckaufträgen gespeichert.');
+        }
         if ($index === null) {
             redirectWith('printer.php', 'Diesen Drucker gibt es nicht mehr.');
         }
@@ -84,6 +95,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 }
                 $xerox = (string) ($_POST['xerox_media_type'] ?? '');
                 $printer['xerox_media_type'] = in_array($xerox, Ipp::XEROX_MEDIA_TYPES, true) ? $xerox : '';
+                if (isset($_POST['custom_names'])) {
+                    $printer['custom_names'] = printerCustomNames((array) $_POST['custom_names']);
+                }
                 $sides = (string) ($_POST['sides'] ?? '');
                 $printer['sides'] = in_array($sides, PRINTER_SIDES, true) ? $sides : 'two-sided-long-edge';
                 $printers[$index] = $printer;
@@ -181,9 +195,9 @@ function printerSelect(string $name, array $values, string $current, string $emp
             <?= in_array('application/pdf', $attributes['document-format-supported'] ?? [], true) || $attributes === [] ? '' : ' · <strong>nimmt kein PDF an</strong>' ?>
             <?= $printer['checked_at'] !== '' ? ' · geprüft ' . h(date('d.m.Y H:i', strtotime($printer['checked_at']))) : '' ?></p>
         <div class="row">
-            <label>Name<br><input name="name" maxlength="80" value="<?= h($printer['name']) ?>"></label>
+            <label>Anzeigename (sehen die Mitarbeiter)<br><input name="name" maxlength="80" value="<?= h($printer['name']) ?>" placeholder="z. B. Drucker Sekretariat"></label>
             <?php if ($xerox): ?>
-            <label>Papier<br><?php printerSelect('xerox_media_type', Ipp::XEROX_MEDIA_TYPES, $printer['xerox_media_type'], 'Wie am Drucker eingestellt', Ipp::xeroxLabel(...)); ?></label>
+            <label>Papier<br><?php printerSelect('xerox_media_type', Ipp::XEROX_MEDIA_TYPES, $printer['xerox_media_type'], 'Wie am Drucker eingestellt', static fn (string $type): string => printerXeroxLabel($printer, $type)); ?></label>
             <?php elseif ($simple): ?>
             <label>Papier<br><?php printerSelect('media', $attributes['media-supported'] ?? [], $printer['media'], 'Wie am Drucker eingestellt'); ?></label>
             <?php else: ?>
@@ -197,6 +211,16 @@ function printerSelect(string $name, array $values, string $current, string $emp
                 <?php endforeach ?></select></label>
         </div>
         <?php if ($xerox): ?>
+        <details<?= $printer['custom_names'] !== [] ? ' open' : '' ?>>
+            <summary>Eigene Papiernamen (Custom1 bis Custom7)</summary>
+            <p class="hint">Am Xerox heissen diese Sorten «Benutzerdefiniert 1» bis «Benutzerdefiniert 7» und lassen sich dort umbenennen.
+                Trag hier denselben Namen ein, dann steht er in der Liste und beim Auftrag, z. B. «A4, Hochglanz 120G (Custom1)».</p>
+            <div class="row">
+            <?php foreach (XEROX_CUSTOM_TYPES as $type): ?>
+                <label><?= h($type) ?><br><input name="custom_names[<?= h($type) ?>]" maxlength="60" value="<?= h($printer['custom_names'][$type] ?? '') ?>"></label>
+            <?php endforeach ?>
+            </div>
+        </details>
         <p class="hint">Dieser Xerox meldet die Papiersorten nicht über IPP. Die Papiersorte geht darum im Druckauftrag mit (Xerox-Druckkopf).
             Liegt in keinem Fach dieses Papier, hält der Drucker an und verlangt es.</p>
         <?php endif ?>
@@ -210,6 +234,26 @@ function printerSelect(string $name, array $values, string $current, string $emp
         </p>
     </form>
     <?php endforeach ?>
+    <h2>E-Mail «Druckaufträge warten»</h2>
+    <?php $notify = printNotifySettings(); [$recipients, $recipientError] = printNotifyRecipients(); ?>
+    <form method="post" class="box">
+        <?= csrfField() ?>
+        <p>Geht beim Drucken auf einem Drucker im Netz hinaus und danach <strong>täglich ab <?= PRINT_NOTIFY_HOUR ?> Uhr</strong>, solange noch Aufträge im Drucker liegen.</p>
+        <p><strong>Empfänger:</strong>
+            <?= $recipients === [] ? 'niemand' : h(implode(', ', array_map(static fn (array $r): string => $r['name'] === $r['email'] ? $r['email'] : "{$r['name']} <{$r['email']}>", $recipients))) ?></p>
+        <?php if ($recipientError !== null): ?><div class="warn"><?= h($recipientError) ?></div><?php endif ?>
+        <p class="hint"><?= config('mode') === 'plugin'
+            ? 'Alle mit dem Recht «Karten, Texte und Fotos verwalten» in easychurch, auch über Sonderrechte. Der Versand läuft über die E-Mail-Einstellungen von easychurch.'
+            : 'Eigenständig gibt es keine Konten: Trag die Adressen unten ein. Der Versand läuft über PHP mail() des Servers.' ?></p>
+        <label class="field"><span><?= config('mode') === 'plugin' ? 'Weitere Empfänger' : 'Empfänger' ?> (je Zeile eine Adresse, höchstens 10)</span>
+            <textarea name="emails" rows="2" placeholder="sekretariat@example.ch"><?= h(implode("\n", $notify['emails'])) ?></textarea></label>
+        <label class="field"><span>Betreff</span><input name="subject" maxlength="200" value="<?= h($notify['subject']) ?>"></label>
+        <label class="field"><span>Text</span><textarea name="text" rows="12"><?= h($notify['text']) ?></textarea></label>
+        <p class="hint">Platzhalter: <code>{liste}</code> wartende Aufträge (je Zeile Auftrag, Karten, Blätter, wer, wann, Drucker, Papier, Druckauftrag),
+            <code>{anzahl}</code> Anzahl Aufträge, <code>{warteschlange}</code> Adresse der Warteschlange, <code>{datum}</code> heute.
+            Leeren und speichern stellt den Vorschlag wieder her.</p>
+        <p><button type="submit" name="action" value="notify">Speichern</button></p>
+    </form>
     <p><a href="manage.php">Zurück zur Verwaltung</a></p>
 </main>
 <?php pageEnd();

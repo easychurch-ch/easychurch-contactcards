@@ -17,7 +17,17 @@ if ($job['downloads'] > 0 && ($_POST['confirm'] ?? '') !== '1') {
 $actor = identity()->userId() !== null ? identity()->actor() : $job['username'];
 try {
     $printerJob = printJobOnPrinter($job, $actor, printOffset('dx'), printOffset('dy'), (string) ($_POST['printer'] ?? ''));
-    $_SESSION['flash'] = 'An den Drucker geschickt' . ($printerJob !== null ? " (Druckauftrag $printerJob)" : '') . '. Die Blätter liegen gleich im Ausgabefach.';
+    // Benachrichtigung darf den Druck nie verhindern
+    try {
+        $notified = sendPrintNotify();
+    } catch (Throwable $e) {
+        error_log('Kontaktkarten Benachrichtigung: ' . $e->getMessage());
+        $notified = [];
+    }
+    $_SESSION['flash'] = 'An den Drucker geschickt' . ($printerJob !== null ? " (Druckauftrag $printerJob)" : '') . '.'
+        . ($notified !== [] ? ' Per E-Mail benachrichtigt: ' . implode(', ', $notified) . '.' : '') . ' Hier siehst du, wann er gedruckt ist.';
+    header('Location: printqueue.php', true, 303);
+    exit;
 } catch (IppError $e) {
     error_log('Kontaktkarten Druck: ' . $e->getMessage());
     $_SESSION['flash'] = 'Drucken ging nicht: ' . $e->getMessage() . ' Du kannst das PDF herunterladen und von Hand drucken.';
