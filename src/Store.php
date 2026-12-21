@@ -162,12 +162,13 @@ final class Store
         return $statement->fetchAll();
     }
 
-    public function registerDownload(int $jobId, string $username): void
+    // Zählt Herunterladen und Drucken auf dem Netzwerkdrucker ($kind 'PRINT') gleich: beides gibt die Karten heraus
+    public function registerDownload(int $jobId, string $username, string $kind = 'DOWNLOAD'): void
     {
         $statement = $this->db->prepare('UPDATE jobs SET downloads = downloads + 1 WHERE id = ?');
         $statement->execute([$jobId]);
         $job = $this->job($jobId);
-        $this->log([[date('c'), $job['downloads'] > 1 ? 'REPRINT' : 'DOWNLOAD', $username, "job=$jobId", count($job['cards']) . ' Karten']]);
+        $this->log([[date('c'), $job['downloads'] > 1 ? ($kind === 'PRINT' ? 'REPRINT_PRINTER' : 'REPRINT') : $kind, $username, "job=$jobId", count($job['cards']) . ' Karten']]);
     }
 
     public function card(string $number): ?array

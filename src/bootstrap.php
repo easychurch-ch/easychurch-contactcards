@@ -25,6 +25,8 @@ require __DIR__ . '/Platform/PortalClient.php';
 require __DIR__ . '/Platform/Identity.php';
 require __DIR__ . '/Platform/UserDirectory.php';
 require __DIR__ . '/Platform/Mailer.php';
+require __DIR__ . '/Ipp.php';
+require __DIR__ . '/printer.php';
 require __DIR__ . '/nav.php';
 
 // Eigener Sitzungsname; im Portal ein anderer als der des Portals

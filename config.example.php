@@ -5,9 +5,9 @@ return [
     // 'standalone' (eigene Anmeldung mit PIN) oder 'plugin' (eingebettet im Portal easychurch)
     'mode' => 'standalone',
 
-    // Öffentliche Adresse. Sie wird in die QR-Codes gedruckt und lässt sich danach nicht mehr ändern.
-    // Im Plugin-Betrieb leer lassen (= /plugins/contactcards des Portals) oder die feste Kurzadresse eintragen.
-    'base_url' => 'https://karten.example.ch',
+    // Öffentliche Adresse. Ohne Eintrag gilt die Adresse, unter der die App läuft (im Plugin /plugins/contactcards des Portals).
+    // Sie wird in die QR-Codes gedruckt und darf sich danach nicht mehr ändern. Nur für eine feste Kurzadresse eintragen.
+    // 'base_url' => 'https://karten.example.ch',
 
     // Datenordner mit Datenbank, Log, Geheimschlüssel und Fotos. Ausserhalb der abrufbaren Dateien.
     // 'data_dir' => '/var/lib/contactcards',

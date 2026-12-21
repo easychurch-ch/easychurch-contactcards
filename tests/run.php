@@ -133,6 +133,69 @@ file_put_contents("$brandDir/blau.svg", '<svg xmlns="http://www.w3.org/2000/svg"
 check('Logo aus dem Datenordner hat Vorrang', brandFile('logos/blau.svg') === "$brandDir/blau.svg");
 check('Logo aus dem Datenordner wird eingebettet', str_starts_with((string) brandSrc('logos/blau.svg'), 'data:image/svg+xml;base64,'));
 
+echo "Netzwerkdrucker (IPP)\n";
+check('ipp:// wird zu http://…:631', Ipp::httpUrl('ipp://10.10.10.20/ipp/print') === 'http://10.10.10.20:631/ipp/print'
+    && Ipp::httpUrl('ipps://drucker.local') === 'https://drucker.local:631/ipp/print');
+check('falsche Adresse', throwsOf(fn () => new Ipp('http://10.10.10.20')) === IppError::class);
+$ippLog = "$tmp/ipp-request.bin";
+$port = 18631;
+$server = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", __DIR__ . '/fake-ipp.php'], [1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w']],
+    $pipes, null, ['FAKE_IPP_LOG' => $ippLog] + getenv());
+for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) {
+    usleep(100000);
+}
+$ipp = new Ipp("ipp://127.0.0.1:$port/ipp/print");
+$caps = $ipp->printerAttributes();
+check('Drucker abfragen: Modell', ($caps['printer-make-and-model'][0] ?? '') === 'Xerox WorkCentre Test');
+check('Drucker abfragen: Papierarten inkl. eigener Name', ($caps['media-type-supported'] ?? []) === ['stationery', 'stationery-heavyweight-coated', 'Schweres Hochglanzpapier (gestrichen)']);
+check('Sammlungen werden übersprungen', !isset($caps['media-type']) && ($caps['sides-supported'] ?? []) === ['one-sided', 'two-sided-long-edge']);
+check('Zustand als Zahl', ($caps['printer-state'][0] ?? 0) === 3);
+$job = $ipp->printPdf('%PDF-1.4 test', 'Kontaktkarten Auftrag 1', 'Anna Muster', ['sides' => 'two-sided-long-edge', 'media_type' => 'Schweres Hochglanzpapier (gestrichen)', 'media_source' => 'tray-1']);
+$sent = (string) file_get_contents($ippLog);
+check('Druck: Job-Nummer', ($job['job-id'][0] ?? 0) === 4711);
+check('Druck: Print-Job mit PDF am Schluss', unpack('n', substr($sent, 2, 2))[1] === 2 && str_ends_with($sent, "\x03%PDF-1.4 test"));
+check('Druck: beidseitig, A4, eigene Papierart als Name', str_contains($sent, 'two-sided-long-edge') && str_contains($sent, "\x42\x00\x00\x00\x25Schweres Hochglanzpapier (gestrichen)")
+    && str_contains($sent, 'x-dimension') && str_contains($sent, pack('N', 21000)) && str_contains($sent, "\x44\x00\x00\x00\x06tray-1"));
+check('Druck: IPP 1.1 (ältere Xerox)', substr($sent, 0, 2) === "\x01\x01");
+$ipp->printPdf('%PDF-1.4 alt', 'Auftrag 2', 'Anna', ['sides' => 'two-sided-long-edge', 'media_col' => false, 'media' => 'iso-a4-white', 'media_type' => 'glossy']);
+$sent2 = (string) file_get_contents($ippLog);
+check('Druck ohne media-col: nur «media»', str_contains($sent2, "\x44\x00\x05media\x00\x0ciso-a4-white") && !str_contains($sent2, 'media-col') && !str_contains($sent2, 'glossy'));
+$ipp->printPdf('%PDF-1.4 glanz', 'Auftrag 3', 'Anna', ['sides' => 'two-sided-long-edge', 'media_col' => false, 'xerox_media_type' => 'HeavyGlossy']);
+$sent3 = (string) file_get_contents($ippLog);
+check('Xerox-Kopf: Papiersorte, Duplex, PDF danach', str_contains($sent3, 'application/octet-stream')
+    && str_contains($sent3, "\x1B%-12345X@PJL JOB NAME=\"Auftrag 3\"\r\n@PJL COMMENT XRXbegin\r\n@PJL COMMENT OID_ATT_DEFAULT_MEDIUM_TYPE \"HeavyGlossy\";")
+    && str_contains($sent3, "@PJL SET BINDING=LONGEDGE\r\n@PJL ENTER LANGUAGE=PDF\r\n%PDF-1.4 glanz\x1B%-12345X@PJL EOJ"));
+check('Xerox-Kopf: nur bekannte Papiersorten', throwsOf(fn () => Ipp::xeroxPjl('%PDF', "Glanz\r\n@PJL", '', 'x')) === IppError::class);
+check('Druck: immer nur ein Exemplar', str_contains($sent, "\x21\x00\x06copies\x00\x04" . pack('N', 1)));
+$probe = probePrinter("127.0.0.1:$port");
+check('Adresse prüfen: findet den Drucker unter /ipp/print', $probe['uri'] === "ipp://127.0.0.1:$port/ipp/print" && ($probe['attributes']['printer-make-and-model'][0] ?? '') === 'Xerox WorkCentre Test');
+check('Adresse prüfen: Unsinn abgelehnt', throwsOf(fn () => probePrinter('10.10.10.20; rm')) === IppError::class);
+$scan = discoverPrinters(['127.0.0.1/32'], $port, 1.0);
+check('Im Netz suchen: Drucker gefunden', count($scan) === 1 && $scan[0]['model'] === 'Xerox WorkCentre Test');
+check('Im Netz suchen: leerer Bereich', discoverPrinters(['127.0.0.2/32'], 1, 0.5) === []);
+$added = printerFromAnswer($probe['uri'], $probe['attributes']);
+check('Neuer Drucker: Standardpapier schweres Hochglanzpapier (gestrichen)', $added['media_type'] === 'Schweres Hochglanzpapier (gestrichen)'
+    && $added['sides'] === 'two-sided-long-edge' && $added['xerox_media_type'] === '' && $added['name'] === 'Xerox WorkCentre Test');
+proc_terminate($server);
+check('Drucker nicht erreichbar: verständlicher Fehler', throwsOf(fn () => (new Ipp('ipp://127.0.0.1:1/ipp/print', 2))->printerAttributes()) === IppError::class);
+check('ohne Drucker kein Knopf', printerReady() === false);
+check('Netzbereich: auf Netz gerundet, zu gross abgelehnt', normalizeNetwork('10.10.10.20/24') === '10.10.10.0/24' && normalizeNetwork('10.10.10.*') === '10.10.10.0/24'
+    && throwsOf(fn () => normalizeNetwork('10.0.0.0/8')) === IppError::class);
+$xerox = printerDefaults(['printer-make-and-model' => ['Xerox WorkCentre 7556 v1'], 'media-supported' => ['iso-a4-white']]);
+check('Xerox ohne Papiersorten: HeavyGlossy im Druckkopf', $xerox['xerox_media_type'] === 'HeavyGlossy' && $xerox['media_type'] === ''
+    && printerPaperLabel(array_merge(PRINTER_FIELDS, $xerox)) === 'Schweres Hochglanzpapier (gestrichen) (HeavyGlossy)');
+check('IPP-Drucker: schwer + glänzend bevorzugt', printerDefaults(['media-type-supported' => ['stationery', 'stationery-glossy', 'stationery-heavyweight-glossy']])['media_type'] === 'stationery-heavyweight-glossy');
+check('Kein passendes Papier: wie am Drucker', printerDefaults(['media-type-supported' => ['stationery', 'labels'], 'media-col-supported' => ['media-type']])['media_type'] === '');
+store()->saveSetting('printer', ['uri' => 'ipp://10.10.10.20/ipp/print', 'xerox_media_type' => 'HeavyGlossy', 'fremd' => 'x']);
+store()->saveSetting('printer_caps', ['at' => '2026-12-20T22:00:00+01:00', 'attributes' => ['printer-make-and-model' => ['Xerox WorkCentre 7556']]]);
+$old = netPrinters();
+check('Alte Einstellung (ein Drucker) wird übernommen', printerReady() && count($old) === 1 && $old[0]['name'] === 'Xerox WorkCentre 7556'
+    && $old[0]['xerox_media_type'] === 'HeavyGlossy' && $old[0]['sides'] === 'two-sided-long-edge' && !isset($old[0]['fremd']));
+saveNetPrinters([...$old, printerFromAnswer('ipp://10.10.10.21/ipp', ['media-type-supported' => ['stationery-heavyweight-coated']])]);
+check('Mehrere Drucker, erster ist Standard', count(netPrinters()) === 2 && netPrinter()['uri'] === 'ipp://10.10.10.20/ipp/print'
+    && netPrinter(printerId('ipp://10.10.10.21/ipp'))['media_type'] === 'stationery-heavyweight-coated' && netPrinter('gibtsnicht') === null);
+check('Drucker ohne Modell heisst wie die Adresse', netPrinters()[1]['name'] === '10.10.10.21');
+
 echo "Konfiguration\n";
 putenv('CONTACTCARDS_MODE=plugin');
 putenv('CONTACTCARDS_DATA_DIR');
@@ -149,6 +212,15 @@ check('Kurzadresse hat Vorrang', (require __DIR__ . '/../config.php')['base_url'
 putenv('CONTACTCARDS_BASE_URL');
 $_SERVER['SCRIPT_NAME'] = '/irgendwo/index.php';
 check('Plugin ohne Adresse: Fehler', throwsOf(fn () => require __DIR__ . '/../config.php') === RuntimeException::class);
+putenv('CONTACTCARDS_MODE=standalone');
+$_SERVER['HTTPS'] = 'on';
+$_SERVER['SCRIPT_NAME'] = '/karten/welcome/_page.php';
+$_SERVER['SCRIPT_FILENAME'] = dirname(__DIR__) . '/welcome/_page.php';
+check('eigenständig: Adresse der laufenden App (aus Unterordner)', (require __DIR__ . '/../config.php')['base_url'] === 'https://kirche.example.ch/karten');
+$_SERVER['SCRIPT_NAME'] = '/index.php';
+$_SERVER['SCRIPT_FILENAME'] = dirname(__DIR__) . '/index.php';
+check('eigenständig: Adresse im Wurzelordner', (require __DIR__ . '/../config.php')['base_url'] === 'https://kirche.example.ch');
+unset($_SERVER['HTTPS']);
 putenv('CONTACTCARDS_MODE=quatsch');
 check('Unbekannter Betrieb', throwsOf(fn () => require __DIR__ . '/../config.php') === RuntimeException::class);
 

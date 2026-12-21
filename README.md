@@ -51,7 +51,7 @@ Rangfolge: Umgebungsvariable `CONTACTCARDS_<NAME>` → `config.local.php` (Vorla
 | Name | Bedeutung |
 |---|---|
 | `mode` | `standalone` oder `plugin` |
-| `base_url` (auch `public_url`) | öffentliche Adresse. **Vor dem Druck echter Karten festlegen**, sie steht in den QR-Codes |
+| `base_url` (auch `public_url`) | öffentliche Adresse für die QR-Codes. Ohne Eintrag die Adresse, unter der die App läuft (nie fest im Code). Sie darf sich nach dem Druck nicht mehr ändern |
 | `data_dir` | Datenordner mit `contactcards.sqlite`, `cardgeneration.log`, `secret.key`, Fotos. Eigenständig `C:\laragon\contactcards-data`, im Plugin `plugin-data/contactcards` neben dem Ordner `plugins`. **Sichern:** Ohne `secret.key` gilt kein gedruckter Gutschein mehr |
 | `api_key`, `portal_url`, `api_url` | Zugang zur Plugin-API v1 (`api_key` steht in `easychurch.key.php`; `api_url` nur setzen, wenn der Server das Portal nicht über die öffentliche Adresse erreicht) |
 | `secret`, `ticket_issuer` | Geheimnis für Ticket (HS256) und Hooks sowie erwarteter Aussteller |
@@ -83,6 +83,29 @@ Repository noch im Release-ZIP. Die App sucht sie zuerst im Datenordner unter `b
 | `brand/photos/voucher-claim.png` | Schriftzug auf dem deutschen Gutschein (1400 × 480 px, durchsichtig), erzeugen mit `php bin/claim.php "<Pfad zur Hertine.otf>"` |
 
 Fehlt eine Datei, lassen Karte, Vorschau und Willkommensseite sie weg. `tools/build-zip.php` nimmt `assets/logos/` und den Schriftzug nie mit.
+
+## Drucken auf einem Drucker im Netz
+Unter Verwaltung → «Drucker im Netz» (Recht `admin`) einen Drucker einrichten:
+
+- **IP-Adresse oder Name** eingeben und «Prüfen» (am schnellsten). Die App fragt per IPP unter `/ipp/print`, `/ipp` und `/` nach.
+  Eine ganze Adresse wie `ipps://drucker.local/ipp/print` geht auch, ebenso ein Bereich wie `10.10.10.0/24`.
+- **«Im Netz suchen»**: Die App fragt alle Geräte im Netz des Servers (je Netzwerkkarte die Nachbarn im /24) an Port 631 an und dann jedes
+  antwortende Gerät nach Modell und Standort. Dauert einige Sekunden.
+- Beim erkannten Drucker «Einrichten». Er steht danach beim Auftrag zur Verfügung. Es können mehrere Drucker eingerichtet sein; der erste ist der
+  Standard («Als Standard»), beim Auftrag gibt es dann eine Auswahl.
+
+Je Drucker wählt der Administrator Papier, Fach und Doppelseitig. Vorgabe beim Einrichten: **Schweres Hochglanzpapier (gestrichen)**, beidseitig an der
+langen Kante. Bietet der Drucker Papierarten über IPP an, nimmt die App die passendste (schwer, glänzend, gestrichen); «Testseite drucken» schickt die Justierseite.
+
+Beim Auftrag erscheint neben «PDF herunterladen» der Knopf «Auf dem Drucker drucken». Die App schickt das PDF direkt per IPP (Port 631, ohne CUPS)
+mit Papier, Fach, beidseitig, A4 und immer genau einem Exemplar. Drucken zählt wie Herunterladen (Warnung beim zweiten Mal, Protokoll `PRINT`).
+Voraussetzung: Der Server erreicht den Drucker, IPP ist am Drucker eingeschaltet und der Drucker nimmt PDF direkt an.
+
+Ältere Geräte (z. B. Xerox WorkCentre 7556) sprechen nur IPP 1.1 und bieten über IPP keine Papiersorten an. Bei Xerox-Geräten setzt die App darum vor
+das PDF einen Xerox-PJL-Kopf mit `OID_ATT_DEFAULT_MEDIUM_TYPE` (Vorgabe `HeavyGlossy` = schweres Hochglanzpapier, gestrichen) und Duplex und schickt
+beides als `application/octet-stream` über IPP. Am Drucker muss ein Fach mit dieser Papiersorte belegt sein. Mit dem WorkCentre 7556 getestet (Dez. 2026).
+
+Die Einstellung heisst `printers` (Liste). Die frühere Einstellung `printer` (ein Drucker, bis 1.1.x) wird automatisch übernommen.
 
 ## QR-Code «Willkommen» und Statistik
 Der QR-Code jeder Karte zeigt auf `<Adresse>/welcome?cardnumber=2026-04-0016` (das Design steckt in der Nummer). Die App zählt den Scan und leitet
