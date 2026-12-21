@@ -85,17 +85,27 @@ Repository noch im Release-ZIP. Die App sucht sie zuerst im Datenordner unter `b
 Fehlt eine Datei, lassen Karte, Vorschau und Willkommensseite sie weg. `tools/build-zip.php` nimmt `assets/logos/` und den Schriftzug nie mit.
 
 ## Drucken auf einem Drucker im Netz
-Unter Verwaltung → «Drucker im Netz» (Recht `admin`) die Adresse eintragen, z. B. `ipp://10.10.10.20/ipp/print` (Xerox). «Drucker prüfen» fragt den
-Drucker über IPP nach Modell, PDF-Unterstützung, Papierarten und Fächern. Daraus Papierart (z. B. «Schweres Hochglanzpapier (gestrichen)»), Fach und
-«Beidseitig, lange Kante» wählen. «Testseite drucken» schickt die Justierseite.
+Unter Verwaltung → «Drucker im Netz» (Recht `admin`) einen Drucker einrichten:
 
-Beim Auftrag erscheint dann neben «PDF herunterladen» der Knopf «Auf dem Drucker drucken». Die App schickt das PDF direkt per IPP (Port 631, ohne CUPS)
-mit Papierart, Fach, beidseitig, A4 und immer genau einem Exemplar. Drucken zählt wie Herunterladen (Warnung beim zweiten Mal, Protokoll `PRINT`).
+- **IP-Adresse oder Name** eingeben und «Prüfen» (am schnellsten). Die App fragt per IPP unter `/ipp/print`, `/ipp` und `/` nach.
+  Eine ganze Adresse wie `ipps://drucker.local/ipp/print` geht auch, ebenso ein Bereich wie `10.10.10.0/24`.
+- **«Im Netz suchen»**: Die App fragt alle Geräte im Netz des Servers (je Netzwerkkarte die Nachbarn im /24) an Port 631 an und dann jedes
+  antwortende Gerät nach Modell und Standort. Dauert einige Sekunden.
+- Beim erkannten Drucker «Einrichten». Er steht danach beim Auftrag zur Verfügung. Es können mehrere Drucker eingerichtet sein; der erste ist der
+  Standard («Als Standard»), beim Auftrag gibt es dann eine Auswahl.
+
+Je Drucker wählt der Administrator Papier, Fach und Doppelseitig. Vorgabe beim Einrichten: **Schweres Hochglanzpapier (gestrichen)**, beidseitig an der
+langen Kante. Bietet der Drucker Papierarten über IPP an, nimmt die App die passendste (schwer, glänzend, gestrichen); «Testseite drucken» schickt die Justierseite.
+
+Beim Auftrag erscheint neben «PDF herunterladen» der Knopf «Auf dem Drucker drucken». Die App schickt das PDF direkt per IPP (Port 631, ohne CUPS)
+mit Papier, Fach, beidseitig, A4 und immer genau einem Exemplar. Drucken zählt wie Herunterladen (Warnung beim zweiten Mal, Protokoll `PRINT`).
 Voraussetzung: Der Server erreicht den Drucker, IPP ist am Drucker eingeschaltet und der Drucker nimmt PDF direkt an.
 
-Ältere Geräte (z. B. Xerox WorkCentre 7556) sprechen nur IPP 1.1 und bieten über IPP keine Papiersorten an. Dafür gibt es die «Xerox-Papiersorte
-(Druckkopf)»: Die App setzt vor das PDF einen Xerox-PJL-Kopf mit `OID_ATT_DEFAULT_MEDIUM_TYPE` (z. B. `HeavyGlossy` für schweres Hochglanzpapier) und
-Duplex und schickt beides als `application/octet-stream` über IPP. Am Drucker muss ein Fach mit dieser Papiersorte belegt sein.
+Ältere Geräte (z. B. Xerox WorkCentre 7556) sprechen nur IPP 1.1 und bieten über IPP keine Papiersorten an. Bei Xerox-Geräten setzt die App darum vor
+das PDF einen Xerox-PJL-Kopf mit `OID_ATT_DEFAULT_MEDIUM_TYPE` (Vorgabe `HeavyGlossy` = schweres Hochglanzpapier, gestrichen) und Duplex und schickt
+beides als `application/octet-stream` über IPP. Am Drucker muss ein Fach mit dieser Papiersorte belegt sein. Mit dem WorkCentre 7556 getestet (Dez. 2026).
+
+Die Einstellung heisst `printers` (Liste). Die frühere Einstellung `printer` (ein Drucker, bis 1.1.x) wird automatisch übernommen.
 
 ## QR-Code «Willkommen» und Statistik
 Der QR-Code jeder Karte zeigt auf `<Adresse>/welcome?cardnumber=2026-04-0016` (das Design steckt in der Nummer). Die App zählt den Scan und leitet

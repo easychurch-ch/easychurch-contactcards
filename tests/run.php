@@ -167,11 +167,34 @@ check('Xerox-Kopf: Papiersorte, Duplex, PDF danach', str_contains($sent3, 'appli
     && str_contains($sent3, "@PJL SET BINDING=LONGEDGE\r\n@PJL ENTER LANGUAGE=PDF\r\n%PDF-1.4 glanz\x1B%-12345X@PJL EOJ"));
 check('Xerox-Kopf: nur bekannte Papiersorten', throwsOf(fn () => Ipp::xeroxPjl('%PDF', "Glanz\r\n@PJL", '', 'x')) === IppError::class);
 check('Druck: immer nur ein Exemplar', str_contains($sent, "\x21\x00\x06copies\x00\x04" . pack('N', 1)));
+$probe = probePrinter("127.0.0.1:$port");
+check('Adresse prüfen: findet den Drucker unter /ipp/print', $probe['uri'] === "ipp://127.0.0.1:$port/ipp/print" && ($probe['attributes']['printer-make-and-model'][0] ?? '') === 'Xerox WorkCentre Test');
+check('Adresse prüfen: Unsinn abgelehnt', throwsOf(fn () => probePrinter('10.10.10.20; rm')) === IppError::class);
+$scan = discoverPrinters(['127.0.0.1/32'], $port, 1.0);
+check('Im Netz suchen: Drucker gefunden', count($scan) === 1 && $scan[0]['model'] === 'Xerox WorkCentre Test');
+check('Im Netz suchen: leerer Bereich', discoverPrinters(['127.0.0.2/32'], 1, 0.5) === []);
+$added = printerFromAnswer($probe['uri'], $probe['attributes']);
+check('Neuer Drucker: Standardpapier schweres Hochglanzpapier (gestrichen)', $added['media_type'] === 'Schweres Hochglanzpapier (gestrichen)'
+    && $added['sides'] === 'two-sided-long-edge' && $added['xerox_media_type'] === '' && $added['name'] === 'Xerox WorkCentre Test');
 proc_terminate($server);
 check('Drucker nicht erreichbar: verständlicher Fehler', throwsOf(fn () => (new Ipp('ipp://127.0.0.1:1/ipp/print', 2))->printerAttributes()) === IppError::class);
 check('ohne Drucker kein Knopf', printerReady() === false);
-store()->saveSetting('printer', ['uri' => 'ipp://10.10.10.20/ipp/print', 'media_type' => 'stationery-heavyweight-coated', 'fremd' => 'x']);
-check('Einstellungen mit Vorgaben', printerReady() && printerSettings()['sides'] === 'two-sided-long-edge' && !isset(printerSettings()['fremd']));
+check('Netzbereich: auf Netz gerundet, zu gross abgelehnt', normalizeNetwork('10.10.10.20/24') === '10.10.10.0/24' && normalizeNetwork('10.10.10.*') === '10.10.10.0/24'
+    && throwsOf(fn () => normalizeNetwork('10.0.0.0/8')) === IppError::class);
+$xerox = printerDefaults(['printer-make-and-model' => ['Xerox WorkCentre 7556 v1'], 'media-supported' => ['iso-a4-white']]);
+check('Xerox ohne Papiersorten: HeavyGlossy im Druckkopf', $xerox['xerox_media_type'] === 'HeavyGlossy' && $xerox['media_type'] === ''
+    && printerPaperLabel(array_merge(PRINTER_FIELDS, $xerox)) === 'Schweres Hochglanzpapier (gestrichen) (HeavyGlossy)');
+check('IPP-Drucker: schwer + glänzend bevorzugt', printerDefaults(['media-type-supported' => ['stationery', 'stationery-glossy', 'stationery-heavyweight-glossy']])['media_type'] === 'stationery-heavyweight-glossy');
+check('Kein passendes Papier: wie am Drucker', printerDefaults(['media-type-supported' => ['stationery', 'labels'], 'media-col-supported' => ['media-type']])['media_type'] === '');
+store()->saveSetting('printer', ['uri' => 'ipp://10.10.10.20/ipp/print', 'xerox_media_type' => 'HeavyGlossy', 'fremd' => 'x']);
+store()->saveSetting('printer_caps', ['at' => '2026-12-20T22:00:00+01:00', 'attributes' => ['printer-make-and-model' => ['Xerox WorkCentre 7556']]]);
+$old = netPrinters();
+check('Alte Einstellung (ein Drucker) wird übernommen', printerReady() && count($old) === 1 && $old[0]['name'] === 'Xerox WorkCentre 7556'
+    && $old[0]['xerox_media_type'] === 'HeavyGlossy' && $old[0]['sides'] === 'two-sided-long-edge' && !isset($old[0]['fremd']));
+saveNetPrinters([...$old, printerFromAnswer('ipp://10.10.10.21/ipp', ['media-type-supported' => ['stationery-heavyweight-coated']])]);
+check('Mehrere Drucker, erster ist Standard', count(netPrinters()) === 2 && netPrinter()['uri'] === 'ipp://10.10.10.20/ipp/print'
+    && netPrinter(printerId('ipp://10.10.10.21/ipp'))['media_type'] === 'stationery-heavyweight-coated' && netPrinter('gibtsnicht') === null);
+check('Drucker ohne Modell heisst wie die Adresse', netPrinters()[1]['name'] === '10.10.10.21');
 
 echo "Konfiguration\n";
 putenv('CONTACTCARDS_MODE=plugin');

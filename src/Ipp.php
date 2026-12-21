@@ -151,6 +151,16 @@ final class Ipp
     public const XEROX_MEDIA_TYPES = ['HeavyGlossy', 'HeavyGlossy2', 'LightGlossy', 'LightGlossy2', 'Cardstock', 'HeavyWeight2',
         'LightCardStock', 'LightCardStock2', 'Standard', 'Bond', 'Recycled', 'Custom1', 'Custom2', 'Custom3', 'Custom4', 'Custom5', 'Custom6', 'Custom7'];
 
+    // Wie die Papiersorten am Xerox-Bedienfeld heissen (deutsch)
+    public static function xeroxLabel(string $type): string
+    {
+        $known = ['HeavyGlossy' => 'Schweres Hochglanzpapier (gestrichen)', 'HeavyGlossy2' => 'Schweres Hochglanzpapier (gestrichen), Rückseite',
+            'LightGlossy' => 'Leichtes Hochglanzpapier (gestrichen)', 'LightGlossy2' => 'Leichtes Hochglanzpapier (gestrichen), Rückseite',
+            'Cardstock' => 'Karton', 'HeavyWeight2' => 'Schweres Papier, Rückseite', 'LightCardStock' => 'Leichter Karton',
+            'LightCardStock2' => 'Leichter Karton, Rückseite', 'Standard' => 'Normalpapier', 'Bond' => 'Bankpostpapier', 'Recycled' => 'Recyclingpapier'];
+        return isset($known[$type]) ? "{$known[$type]} ($type)" : $type;
+    }
+
     // PDF in einen Xerox-PJL-Kopf packen: Papiersorte und Duplex. Der Drucker erkennt das PDF danach selbst (ENTER LANGUAGE=PDF).
     public static function xeroxPjl(string $pdf, string $mediaType, string $sides, string $jobName): string
     {
