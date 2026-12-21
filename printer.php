@@ -84,6 +84,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 }
                 $xerox = (string) ($_POST['xerox_media_type'] ?? '');
                 $printer['xerox_media_type'] = in_array($xerox, Ipp::XEROX_MEDIA_TYPES, true) ? $xerox : '';
+                if (isset($_POST['custom_names'])) {
+                    $printer['custom_names'] = printerCustomNames((array) $_POST['custom_names']);
+                }
                 $sides = (string) ($_POST['sides'] ?? '');
                 $printer['sides'] = in_array($sides, PRINTER_SIDES, true) ? $sides : 'two-sided-long-edge';
                 $printers[$index] = $printer;
@@ -183,7 +186,7 @@ function printerSelect(string $name, array $values, string $current, string $emp
         <div class="row">
             <label>Name<br><input name="name" maxlength="80" value="<?= h($printer['name']) ?>"></label>
             <?php if ($xerox): ?>
-            <label>Papier<br><?php printerSelect('xerox_media_type', Ipp::XEROX_MEDIA_TYPES, $printer['xerox_media_type'], 'Wie am Drucker eingestellt', Ipp::xeroxLabel(...)); ?></label>
+            <label>Papier<br><?php printerSelect('xerox_media_type', Ipp::XEROX_MEDIA_TYPES, $printer['xerox_media_type'], 'Wie am Drucker eingestellt', static fn (string $type): string => printerXeroxLabel($printer, $type)); ?></label>
             <?php elseif ($simple): ?>
             <label>Papier<br><?php printerSelect('media', $attributes['media-supported'] ?? [], $printer['media'], 'Wie am Drucker eingestellt'); ?></label>
             <?php else: ?>
@@ -197,6 +200,16 @@ function printerSelect(string $name, array $values, string $current, string $emp
                 <?php endforeach ?></select></label>
         </div>
         <?php if ($xerox): ?>
+        <details<?= $printer['custom_names'] !== [] ? ' open' : '' ?>>
+            <summary>Eigene Papiernamen (Custom1 bis Custom7)</summary>
+            <p class="hint">Am Xerox heissen diese Sorten «Benutzerdefiniert 1» bis «Benutzerdefiniert 7» und lassen sich dort umbenennen.
+                Trag hier denselben Namen ein, dann steht er in der Liste und beim Auftrag, z. B. «A4, Hochglanz 120G (Custom1)».</p>
+            <div class="row">
+            <?php foreach (XEROX_CUSTOM_TYPES as $type): ?>
+                <label><?= h($type) ?><br><input name="custom_names[<?= h($type) ?>]" maxlength="60" value="<?= h($printer['custom_names'][$type] ?? '') ?>"></label>
+            <?php endforeach ?>
+            </div>
+        </details>
         <p class="hint">Dieser Xerox meldet die Papiersorten nicht über IPP. Die Papiersorte geht darum im Druckauftrag mit (Xerox-Druckkopf).
             Liegt in keinem Fach dieses Papier, hält der Drucker an und verlangt es.</p>
         <?php endif ?>

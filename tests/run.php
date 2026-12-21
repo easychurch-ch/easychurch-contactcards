@@ -194,6 +194,9 @@ check('Alte Einstellung (ein Drucker) wird übernommen', printerReady() && count
 saveNetPrinters([...$old, printerFromAnswer('ipp://10.10.10.21/ipp', ['media-type-supported' => ['stationery-heavyweight-coated']])]);
 check('Mehrere Drucker, erster ist Standard', count(netPrinters()) === 2 && netPrinter()['uri'] === 'ipp://10.10.10.20/ipp/print'
     && netPrinter(printerId('ipp://10.10.10.21/ipp'))['media_type'] === 'stationery-heavyweight-coated' && netPrinter('gibtsnicht') === null);
+$named = array_merge(PRINTER_FIELDS, ['xerox_media_type' => 'Custom1', 'custom_names' => printerCustomNames(['Custom1' => ' A4, Hochglanz 120G ', 'Custom9' => 'x', 'Custom2' => "A\r\nB"])]);
+check('Eigene Papiernamen Custom1–7', $named['custom_names'] === ['Custom1' => 'A4, Hochglanz 120G', 'Custom2' => 'A B']
+    && printerPaperLabel($named) === 'A4, Hochglanz 120G (Custom1)' && printerXeroxLabel($named, 'Custom3') === 'Custom3');
 check('Drucker ohne Modell heisst wie die Adresse', netPrinters()[1]['name'] === '10.10.10.21');
 
 echo "Konfiguration\n";

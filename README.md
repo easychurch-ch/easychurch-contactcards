@@ -104,6 +104,8 @@ Voraussetzung: Der Server erreicht den Drucker, IPP ist am Drucker eingeschaltet
 Ältere Geräte (z. B. Xerox WorkCentre 7556) sprechen nur IPP 1.1 und bieten über IPP keine Papiersorten an. Bei Xerox-Geräten setzt die App darum vor
 das PDF einen Xerox-PJL-Kopf mit `OID_ATT_DEFAULT_MEDIUM_TYPE` (Vorgabe `HeavyGlossy` = schweres Hochglanzpapier, gestrichen) und Duplex und schickt
 beides als `application/octet-stream` über IPP. Am Drucker muss ein Fach mit dieser Papiersorte belegt sein. Mit dem WorkCentre 7556 getestet (Dez. 2026).
+Eigene Papiersorten des Xerox («Benutzerdefiniert 1–7», im PJL-Kopf `Custom1`–`Custom7`) lassen sich am Drucker umbenennen. Unter «Eigene Papiernamen»
+trägt man je Drucker denselben Namen ein; er erscheint dann in der Papierliste und beim Auftrag, z. B. «A4, Hochglanz 120G (Custom1)».
 
 Die Einstellung heisst `printers` (Liste). Die frühere Einstellung `printer` (ein Drucker, bis 1.1.x) wird automatisch übernommen.
 

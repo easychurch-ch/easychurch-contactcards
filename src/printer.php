@@ -5,7 +5,7 @@ declare(strict_types=1);
 // Gespeichert in der Einstellung «printers» als Liste; der erste Drucker ist der Standard.
 
 const PRINTER_FIELDS = ['id' => '', 'name' => '', 'uri' => '', 'model' => '', 'location' => '', 'checked_at' => '', 'attributes' => [],
-    'media_type' => '', 'media_source' => '', 'media' => '', 'xerox_media_type' => '', 'sides' => 'two-sided-long-edge'];
+    'media_type' => '', 'media_source' => '', 'media' => '', 'xerox_media_type' => '', 'sides' => 'two-sided-long-edge', 'custom_names' => []];
 const PRINTER_SIDES = ['two-sided-long-edge', 'two-sided-short-edge', 'one-sided'];
 // Papier, das die Karten brauchen (René, Dez. 2026): so heisst es am Xerox WorkCentre
 const PRINTER_PAPER = 'Schweres Hochglanzpapier (gestrichen)';
@@ -31,6 +31,7 @@ function netPrinters(): array
             continue;
         }
         $printer['id'] = $printer['id'] ?: printerId($printer['uri']);
+        $printer['custom_names'] = is_array($printer['custom_names']) ? $printer['custom_names'] : [];
         $attributes = $printer['attributes'];
         $printer['model'] = $printer['model'] ?: (string) ($attributes['printer-make-and-model'][0] ?? '');
         $printer['name'] = $printer['name'] ?: ($printer['model'] ?: (string) parse_url($printer['uri'], PHP_URL_HOST));
@@ -109,12 +110,33 @@ function printerDefaults(array $attributes): array
 function printerPaperLabel(array $printer): string
 {
     if ($printer['xerox_media_type'] !== '') {
-        return Ipp::xeroxLabel($printer['xerox_media_type']);
+        return printerXeroxLabel($printer, $printer['xerox_media_type']);
     }
     if ($printer['media_type'] !== '') {
         return Ipp::label($printer['media_type']);
     }
     return $printer['media'] !== '' ? Ipp::label($printer['media']) : 'wie am Drucker eingestellt';
+}
+
+// Eigene Papiernamen für Custom1–7, so wie sie am Xerox heissen (dort «Benutzerdefiniert 1» … umbenannt)
+const XEROX_CUSTOM_TYPES = ['Custom1', 'Custom2', 'Custom3', 'Custom4', 'Custom5', 'Custom6', 'Custom7'];
+
+function printerXeroxLabel(array $printer, string $type): string
+{
+    $name = trim((string) ($printer['custom_names'][$type] ?? ''));
+    return $name !== '' ? "$name ($type)" : Ipp::xeroxLabel($type);
+}
+
+function printerCustomNames(array $posted): array
+{
+    $names = [];
+    foreach (XEROX_CUSTOM_TYPES as $type) {
+        $name = mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string) ($posted[$type] ?? ''))), 0, 60);
+        if ($name !== '') {
+            $names[$type] = $name;
+        }
+    }
+    return $names;
 }
 
 function printerFromAnswer(string $uri, array $attributes, array $existing = []): array
