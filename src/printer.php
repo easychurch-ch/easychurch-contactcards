@@ -261,7 +261,130 @@ function discoverPrinters(array $networks, int $port = 631, float $wait = 2.0): 
     return $found;
 }
 
+// E-Mail «Druckaufträge warten»: geht beim Drucken und danach täglich, solange Aufträge im Drucker liegen.
+// Empfänger: im Portal alle mit dem Recht «verwalten» (auch über Sonderrechte), dazu weitere Adressen. Text in der Verwaltung editierbar.
+const PRINT_NOTIFY_SUBJECT = 'Kontaktkarten: {anzahl} Druckauftrag/Druckaufträge warten am Drucker';
+const PRINT_NOTIFY_TEXT = "Hallo\n\nAm Drucker warten Kontaktkarten:\n\n{liste}\n\nBitte das Papier ins Fach legen, falls der Drucker danach fragt, "
+    . "und die Blätter aus dem Ausgabefach nehmen.\nDiese E-Mail kommt täglich, solange noch Aufträge im Drucker sind.\n\nWarteschlange: {warteschlange}\n";
+const PRINT_NOTIFY_HOUR = 7; // tägliche Erinnerung frühestens ab 7 Uhr
+
+function printNotifySettings(): array
+{
+    $saved = store()->setting('print_notify') ?? [];
+    return ['emails' => array_values(array_filter((array) ($saved['emails'] ?? []), 'is_string')),
+        'subject' => (string) (($saved['subject'] ?? '') ?: PRINT_NOTIFY_SUBJECT), 'text' => (string) (($saved['text'] ?? '') ?: PRINT_NOTIFY_TEXT)];
+}
+
+// Adressen aus einem Textfeld (je Zeile, Komma oder Strichpunkt). Gibt [gültige, ungültige] zurück.
+function parseEmails(string $text): array
+{
+    $valid = $invalid = [];
+    foreach (preg_split('/[\s,;]+/', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $address) {
+        $address = mb_strtolower(trim($address));
+        filter_var($address, FILTER_VALIDATE_EMAIL) && strlen($address) <= 200 ? $valid[$address] = $address : $invalid[] = $address;
+    }
+    return [array_slice(array_values($valid), 0, 10), $invalid];
+}
+
+// Empfänger: [['name' => …, 'email' => …], …] und ein Fehlertext, falls die Konten nicht abrufbar sind
+function printNotifyRecipients(): array
+{
+    $recipients = [];
+    $error = null;
+    if (config('mode') === 'plugin') {
+        try {
+            foreach (directory()->users() as $user) {
+                if ($user['active'] && in_array('admin', $user['permissions'], true) && filter_var($user['email'], FILTER_VALIDATE_EMAIL)) {
+                    $recipients[mb_strtolower($user['email'])] = ['name' => $user['name'], 'email' => $user['email']];
+                }
+            }
+        } catch (Throwable $e) {
+            $error = 'Die Administratoren lassen sich nicht abrufen: ' . $e->getMessage();
+        }
+    }
+    foreach (printNotifySettings()['emails'] as $email) {
+        $recipients[$email] ??= ['name' => $email, 'email' => $email];
+    }
+    return [array_values($recipients), $error];
+}
+
+// Platzhalter im Text ersetzen. $pending: Ausdrucke aus Store::pendingPrintouts()
+function renderPrintNotify(string $template, array $pending): string
+{
+    $lines = [];
+    foreach ($pending as $p) {
+        $printer = netPrinter($p['printer_id']);
+        $sheets = (int) ceil((int) $p['amount'] / config('cards_per_sheet'));
+        $lines[] = '- Auftrag ' . $p['job_id'] . ': ' . (int) $p['amount'] . " Karten ($sheets A4-Blatt/Blätter) von {$p['actor']}, "
+            . date('d.m.Y H:i', (int) strtotime($p['at'])) . ", Drucker «{$p['printer_name']}»"
+            . ($printer !== null ? ', Papier ' . printerPaperLabel($printer) : '') . ($p['printer_job'] !== null ? ', Druckauftrag ' . (int) $p['printer_job'] : '');
+    }
+    return strtr($template, ['{anzahl}' => (string) count($pending), '{liste}' => implode("\n", $lines),
+        '{warteschlange}' => rtrim((string) config('base_url'), '/') . '/printqueue.php', '{datum}' => date('d.m.Y')]);
+}
+
+// Schickt die E-Mail für alle wartenden Ausdrucke. Gibt die Namen der Empfänger zurück (leer: nichts geschickt).
+function sendPrintNotify(): array
+{
+    $pending = store()->pendingPrintouts();
+    if ($pending === []) {
+        return [];
+    }
+    [$recipients, $error] = printNotifyRecipients();
+    if ($error !== null) {
+        error_log('Kontaktkarten Benachrichtigung: ' . $error);
+    }
+    if ($recipients === []) {
+        return [];
+    }
+    $settings = printNotifySettings();
+    try {
+        $sent = mailer()->send(array_column($recipients, 'email'), renderPrintNotify($settings['subject'], $pending), renderPrintNotify($settings['text'], $pending));
+    } catch (Throwable $e) {
+        error_log('Kontaktkarten Benachrichtigung: ' . $e->getMessage());
+        return [];
+    }
+    if (!$sent) {
+        return [];
+    }
+    $names = array_column($recipients, 'name');
+    store()->markPrintoutsNotified(array_column($pending, 'id'), implode(', ', $names));
+    store()->saveSetting('print_notify_last', ['date' => date('Y-m-d')]);
+    return $names;
+}
+
+// Fragt die Drucker nach den wartenden Ausdrucken und hakt erledigte ab
+function refreshPendingPrintouts(): void
+{
+    markFinishedPrintouts(printQueue(store()->pendingPrintouts())[0]);
+}
+
+function markFinishedPrintouts(array $checked): void
+{
+    foreach ($checked as $p) {
+        if (!$p['active'] && ($p['done_at'] ?? null) === null
+            && in_array($p['state'], ['Gedruckt', 'Erledigt', 'Abgebrochen', 'Fehler', 'Drucker nicht mehr freigegeben'], true)) {
+            store()->markPrintoutDone((int) $p['id']);
+        }
+    }
+}
+
+// Tägliche Erinnerung: einmal pro Tag ab 7 Uhr, nur wenn noch etwas im Drucker liegt. Läuft nach einem Seitenaufruf oder per cron.php.
+function dailyPrintReminder(bool $force = false): array
+{
+    $last = store()->setting('print_notify_last')['date'] ?? '';
+    if (!$force && ($last === date('Y-m-d') || (int) date('G') < PRINT_NOTIFY_HOUR)) {
+        return [];
+    }
+    if (store()->pendingPrintouts() === []) {
+        return [];
+    }
+    refreshPendingPrintouts();
+    return sendPrintNotify();
+}
+
 // Druckt das PDF eines Auftrags. Gibt die Job-Nummer des Druckers zurück (oder null) oder wirft IppError.
+// Danach: Ausdruck für die Warteschlange merken und die eingestellten Empfänger per E-Mail benachrichtigen.
 function printJobOnPrinter(array $job, string $actor, float $dx, float $dy, ?string $printerId = null): ?int
 {
     $printer = netPrinter($printerId);
@@ -272,5 +395,60 @@ function printJobOnPrinter(array $job, string $actor, float $dx, float $dy, ?str
     // Immer genau ein Exemplar: jeden Gutschein darf es nur einmal geben
     $result = (new Ipp($printer['uri'], 120))->printPdf($pdf, 'Kontaktkarten Auftrag ' . $job['id'], $actor, printerOptions($printer));
     store()->registerDownload((int) $job['id'], $actor, 'PRINT');
-    return isset($result['job-id'][0]) ? (int) $result['job-id'][0] : null;
+    $printerJob = isset($result['job-id'][0]) ? (int) $result['job-id'][0] : null;
+    store()->addPrintout((int) $job['id'], $printer['id'], $printer['name'], $printerJob, $actor);
+    return $printerJob;
+}
+
+// Zustand der eigenen Ausdrucke: fragt jeden betroffenen Drucker einmal (offene und erledigte Aufträge).
+// Gibt die Ausdrucke mit 'state' (Text), 'active' (bool) und 'ahead' (Aufträge davor) zurück, dazu Fehler je Drucker.
+function printQueue(array $printouts): array
+{
+    $errors = [];
+    $byPrinter = [];
+    foreach ($printouts as $p) {
+        $byPrinter[$p['printer_id']] = true;
+    }
+    $open = $done = [];
+    foreach (array_keys($byPrinter) as $id) {
+        $printer = netPrinter($id);
+        if ($printer === null || $printer['id'] !== $id) {
+            continue;
+        }
+        try {
+            $ipp = new Ipp($printer['uri'], 8);
+            $open[$id] = [];
+            foreach ($ipp->jobs('not-completed') as $j) {
+                $open[$id][(int) ($j['job-id'][0] ?? 0)] = (int) ($j['job-state'][0] ?? 0);
+            }
+            try {
+                foreach ($ipp->jobs('completed', 100) as $j) {
+                    $done[$id][(int) ($j['job-id'][0] ?? 0)] = (int) ($j['job-state'][0] ?? 0);
+                }
+            } catch (IppError) {
+                // nicht jeder Drucker liefert erledigte Aufträge
+            }
+        } catch (IppError $e) {
+            $errors[$id] = $printer['name'] . ': ' . $e->getMessage();
+        }
+    }
+    foreach ($printouts as &$p) {
+        $id = $p['printer_id'];
+        $no = $p['printer_job'] !== null ? (int) $p['printer_job'] : null;
+        $p['active'] = false;
+        $p['ahead'] = 0;
+        if (!isset($open[$id]) || $no === null) {
+            $p['state'] = isset($errors[$id]) ? 'Drucker nicht erreichbar' : (($no === null && isset($open[$id])) ? 'Unbekannt' : 'Drucker nicht mehr freigegeben');
+        } elseif (isset($open[$id][$no])) {
+            $p['state'] = Ipp::jobState($open[$id][$no]);
+            $p['active'] = true;
+            $p['ahead'] = count(array_filter(array_keys($open[$id]), static fn (int $other): bool => $other < $no));
+        } elseif (isset($done[$id][$no])) {
+            $p['state'] = Ipp::jobState($done[$id][$no]);
+        } else {
+            $p['state'] = 'Erledigt';
+        }
+    }
+    unset($p);
+    return [$printouts, array_values($errors)];
 }

@@ -99,6 +99,7 @@ pageStart('Kontaktkarten – Karten drucken');
                 <td><a href="job.php?id=<?= (int) $job['id'] ?>">Öffnen</a></td></tr>
             <?php endforeach ?>
         </table></div>
+        <?php if (printerReady()): ?><p><a href="printqueue.php">Meine Druckaufträge (Warteschlange)</a></p><?php endif ?>
         <?php endif ?>
     <?php endif ?>
 </div>

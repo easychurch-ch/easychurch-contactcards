@@ -107,6 +107,18 @@ beides als `application/octet-stream` über IPP. Am Drucker muss ein Fach mit di
 Eigene Papiersorten des Xerox («Benutzerdefiniert 1–7», im PJL-Kopf `Custom1`–`Custom7`) lassen sich am Drucker umbenennen. Unter «Eigene Papiernamen»
 trägt man je Drucker denselben Namen ein; er erscheint dann in der Papierliste und beim Auftrag, z. B. «A4, Hochglanz 120G (Custom1)».
 
+Jeder Drucker hat einen **Anzeigenamen** (z. B. «Drucker Sekretariat»), den die Mitarbeiter beim Auftrag sehen.
+
+**Meine Druckaufträge** (`printqueue.php`): Nach «Auf dem Drucker drucken» landet man auf der Warteschlange der eigenen Ausdrucke. Die App fragt
+den Drucker per IPP (Get-Jobs) nach dem Zustand (wartet, wird gedruckt, angehalten, gedruckt) und zeigt, wie viele Aufträge davor sind.
+Solange etwas wartet, lädt die Seite alle 15 Sekunden neu und zeigt, wer per E-Mail benachrichtigt wurde.
+
+**E-Mail «Druckaufträge warten»**: Geht beim Drucken und danach täglich ab 7 Uhr hinaus, solange noch Aufträge im Drucker liegen. Empfänger im Portal:
+alle mit dem Recht `admin` des Plugins (auch über Sonderrechte; Scope `users:read`), dazu weitere Adressen. Eigenständig nur die eingetragenen Adressen
+(PHP `mail()`). Betreff und Text sind unter Verwaltung → Drucker editierbar, mit den Platzhaltern `{liste}`, `{anzahl}`, `{warteschlange}`, `{datum}`.
+Versand im Portal über `POST /mail` (Scope `mail:send`). Die tägliche Prüfung läuft nach einem Seitenaufruf; zuverlässiger mit der Aufgabenplanung:
+`php cron.php` (z. B. täglich 7:30, `--jetzt` erzwingt die Prüfung).
+
 Die Einstellung heisst `printers` (Liste). Die frühere Einstellung `printer` (ein Drucker, bis 1.1.x) wird automatisch übernommen.
 
 ## QR-Code «Willkommen» und Statistik

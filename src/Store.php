@@ -32,7 +32,7 @@ final class Store
     }
 
     // Aktuelle Version des Datenbankschemas (siehe migrate)
-    public const SCHEMA = 3;
+    public const SCHEMA = 4;
 
     // Versioniertes Schema (PRAGMA user_version). Nur vorwärts: Schritte nie ändern, nur neue anhängen.
     // Der erste Schritt nutzt IF NOT EXISTS, damit bestehende Datenbanken ohne Version ihn unverändert durchlaufen.
@@ -52,6 +52,10 @@ final class Store
             2 => ['ALTER TABLE jobs ADD COLUMN user_id TEXT', 'CREATE INDEX IF NOT EXISTS jobs_user ON jobs (user_id)'],
             // Bereits verwendete Start-Tickets (Schutz gegen Wiederholung)
             3 => ['CREATE TABLE IF NOT EXISTS ticket_uses (jti TEXT PRIMARY KEY, exp INTEGER NOT NULL)'],
+            // Ausdrucke auf einem Drucker im Netz: für die Warteschlange der eigenen Aufträge
+            4 => ['CREATE TABLE IF NOT EXISTS printouts (id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id), printer_id TEXT NOT NULL,
+                printer_name TEXT NOT NULL, printer_job INTEGER, actor TEXT NOT NULL, at TEXT NOT NULL, done_at TEXT,
+                notified_at TEXT, notified_to TEXT)', 'CREATE INDEX IF NOT EXISTS printouts_job ON printouts (job_id)'],
         ];
         if ($this->schemaVersion() >= self::SCHEMA) {
             return;
@@ -169,6 +173,48 @@ final class Store
         $statement->execute([$jobId]);
         $job = $this->job($jobId);
         $this->log([[date('c'), $job['downloads'] > 1 ? ($kind === 'PRINT' ? 'REPRINT_PRINTER' : 'REPRINT') : $kind, $username, "job=$jobId", count($job['cards']) . ' Karten']]);
+    }
+
+    public function addPrintout(int $jobId, string $printerId, string $printerName, ?int $printerJob, string $actor): void
+    {
+        $this->db->prepare('INSERT INTO printouts (job_id, printer_id, printer_name, printer_job, actor, at) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$jobId, $printerId, $printerName, $printerJob, $actor, date('c')]);
+    }
+
+    // Ausdrucke, die laut letzter Abfrage noch im Drucker liegen (höchstens 14 Tage alt)
+    public function pendingPrintouts(): array
+    {
+        $statement = $this->db->prepare('SELECT p.*, j.username, (SELECT COUNT(*) FROM cards c WHERE c.job_id = p.job_id) AS amount
+            FROM printouts p JOIN jobs j ON j.id = p.job_id WHERE p.done_at IS NULL AND p.at >= ? ORDER BY p.id');
+        $statement->execute([date('c', time() - 14 * 86400)]);
+        return $statement->fetchAll();
+    }
+
+    // Wer zuletzt benachrichtigt wurde (Namen, für die Anzeige beim Benutzer)
+    public function markPrintoutsNotified(array $ids, string $names): void
+    {
+        $statement = $this->db->prepare('UPDATE printouts SET notified_at = ?, notified_to = ? WHERE id = ?');
+        foreach ($ids as $id) {
+            $statement->execute([date('c'), $names, (int) $id]);
+        }
+    }
+
+    public function markPrintoutDone(int $id): void
+    {
+        $this->db->prepare('UPDATE printouts SET done_at = ? WHERE id = ? AND done_at IS NULL')->execute([date('c'), $id]);
+    }
+
+    // Die letzten Ausdrucke dieser Aufträge, neueste zuerst
+    public function printoutsOf(array $jobIds, int $limit = 30): array
+    {
+        $jobIds = array_values(array_map('intval', $jobIds));
+        if ($jobIds === []) {
+            return [];
+        }
+        $statement = $this->db->prepare('SELECT p.*, (SELECT COUNT(*) FROM cards c WHERE c.job_id = p.job_id) AS amount FROM printouts p
+            WHERE p.job_id IN (' . implode(',', array_fill(0, count($jobIds), '?')) . ') ORDER BY p.id DESC LIMIT ' . max(1, $limit));
+        $statement->execute($jobIds);
+        return $statement->fetchAll();
     }
 
     public function card(string $number): ?array

@@ -45,13 +45,13 @@ function config(string $key): mixed
 function directory(): UserDirectory
 {
     static $directory = null;
-    return $directory ??= config('mode') === 'plugin' ? new PluginDirectory() : new StandaloneDirectory();
+    return $directory ??= config('mode') === 'plugin' ? new PluginDirectory(new PortalClient(config('api_url'), config('api_key'))) : new StandaloneDirectory();
 }
 
 function mailer(): Mailer
 {
     static $mailer = null;
-    return $mailer ??= config('mode') === 'plugin' ? new PluginMailer() : new StandaloneMailer();
+    return $mailer ??= config('mode') === 'plugin' ? new PluginMailer(new PortalClient(config('api_url'), config('api_key'))) : new StandaloneMailer();
 }
 
 function store(): Store
@@ -149,3 +149,22 @@ function offsetFrom(mixed $value): float
     $number = (float) str_replace(',', '.', (string) $value);
     return max(-10.0, min(10.0, round($number, 1)));
 }
+
+// Tägliche Erinnerung «Druckaufträge warten»: nach dem Ausliefern einer Seite prüfen (höchstens einmal pro Tag).
+// Zuverlässiger: php cron.php regelmässig aufrufen (Aufgabenplanung).
+if (PHP_SAPI !== 'cli') {
+    register_shutdown_function(static function (): void {
+        try {
+            if ((store()->setting('print_notify_last')['date'] ?? '') === date('Y-m-d') || (int) date('G') < PRINT_NOTIFY_HOUR) {
+                return;
+            }
+            if (function_exists('fastcgi_finish_request')) {
+                fastcgi_finish_request();
+            }
+            dailyPrintReminder();
+        } catch (Throwable $e) {
+            error_log('Kontaktkarten Erinnerung: ' . $e->getMessage());
+        }
+    });
+}
+

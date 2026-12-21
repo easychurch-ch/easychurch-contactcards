@@ -26,13 +26,29 @@ final class PortalClient
         return $this->post('/ticket', ['ticket' => $ticket]);
     }
 
+    // E-Mail über den Versand von easychurch (POST /mail, Scope mail:send). Jeder Empfänger bekommt eine eigene Mail.
+    public function mail(array $to, string $subject, string $text): array
+    {
+        return $this->post('/mail', ['to' => $to, 'subject' => $subject, 'text' => $text]);
+    }
+
+    // Konten seitenweise (GET /users, Scope users:read)
+    public function users(int $page): array
+    {
+        return $this->request('GET', '/users?active=1&per_page=200&page=' . max(1, $page), '');
+    }
+
     private function post(string $path, array $payload): array
     {
-        $body = json_encode($payload, JSON_THROW_ON_ERROR);
+        return $this->request('POST', $path, json_encode($payload, JSON_THROW_ON_ERROR));
+    }
+
+    private function request(string $method, string $path, string $body): array
+    {
         $headers = ['Authorization: Bearer ' . $this->apiKey, 'Content-Type: application/json', 'Accept: application/json'];
         [$status, $response] = $this->transport !== null
             ? ($this->transport)($this->apiUrl . $path, $headers, $body)
-            : $this->curl($this->apiUrl . $path, $headers, $body);
+            : $this->curl($this->apiUrl . $path, $headers, $body, $method);
         $data = json_decode($response, true);
         if ($status < 200 || $status >= 300) {
             throw new PortalError("Das Portal hat die Anfrage abgelehnt (HTTP $status).");
@@ -40,12 +56,11 @@ final class PortalClient
         return is_array($data) ? $data : [];
     }
 
-    private function curl(string $url, array $headers, string $body): array
+    private function curl(string $url, array $headers, string $body, string $method = 'POST'): array
     {
         $handle = curl_init($url);
+        curl_setopt_array($handle, $method === 'POST' ? [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body] : [CURLOPT_HTTPGET => true]);
         curl_setopt_array($handle, [
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => $body,
             CURLOPT_HTTPHEADER => $headers,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 3,

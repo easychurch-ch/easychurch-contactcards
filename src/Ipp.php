@@ -12,6 +12,7 @@ final class Ipp
 {
     private const GET_PRINTER_ATTRIBUTES = 0x000B;
     private const PRINT_JOB = 0x0002;
+    private const GET_JOBS = 0x000A;
 
     // Werte-Tags
     private const OPERATION = 0x01;
@@ -62,6 +63,26 @@ final class Ipp
             . $this->attr(self::KEYWORD, 'requested-attributes', self::WANTED)
             . chr(self::END);
         return $this->send($body)['printer'];
+    }
+
+    // Aufträge auf dem Drucker (Get-Jobs). $which: not-completed oder completed. Liste je Auftrag: Name => Werte.
+    public function jobs(string $which = 'not-completed', int $limit = 50): array
+    {
+        $body = $this->header(self::GET_JOBS, 3)
+            . $this->attr(self::INTEGER, 'limit', [$limit])
+            . $this->attr(self::KEYWORD, 'which-jobs', [$which])
+            . $this->attr(self::KEYWORD, 'requested-attributes', ['job-id', 'job-name', 'job-state', 'job-originating-user-name', 'job-state-reasons'])
+            . chr(self::END);
+        return $this->send($body)['jobs'];
+    }
+
+    // Lesbarer Zustand eines Auftrags (job-state, RFC 8011)
+    public static function jobState(int $state): string
+    {
+        return match ($state) {
+            3 => 'Wartet', 4 => 'Angehalten', 5 => 'Wird gedruckt', 6 => 'Angehalten (Drucker)', 7 => 'Abgebrochen', 8 => 'Fehler', 9 => 'Gedruckt',
+            default => 'Unbekannt',
+        };
     }
 
     // Druckt ein PDF. $options: copies, sides, media_type, media_source, media_size ('a4'), media (Schlüssel wie iso-a4-white),
@@ -229,7 +250,8 @@ final class Ipp
         }
         $head = unpack('Cmajor/Cminor/nstatus/Nid', substr($data, 0, 8));
         $groups = [0x01 => 'operation', 0x02 => 'job', 0x04 => 'printer', 0x05 => 'unsupported'];
-        $result = ['status' => $head['status'], 'operation' => [], 'job' => [], 'printer' => [], 'unsupported' => []];
+        $result = ['status' => $head['status'], 'operation' => [], 'job' => [], 'printer' => [], 'unsupported' => [], 'jobs' => []];
+        $jobIndex = -1;
         $group = 'operation';
         $name = '';
         $depth = 0;
@@ -242,6 +264,9 @@ final class Ipp
             }
             if ($tag < 0x10) {
                 $group = $groups[$tag] ?? 'other';
+                if ($tag === self::JOB) {
+                    $result['jobs'][++$jobIndex] = []; // Get-Jobs: eine Gruppe je Auftrag
+                }
                 continue;
             }
             if ($pos + 2 > $length) {
@@ -280,6 +305,9 @@ final class Ipp
             };
             if (isset($result[$group]) && is_array($result[$group])) {
                 $result[$group][$name][] = $value;
+            }
+            if ($group === 'job' && $jobIndex >= 0) {
+                $result['jobs'][$jobIndex][$name][] = $value;
             }
         }
         return $result;

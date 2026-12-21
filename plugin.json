@@ -12,7 +12,9 @@
   ],
   "entry": "start.php",
   "scopes": [
-    "user:self"
+    "user:self",
+    "users:read",
+    "mail:send"
   ],
   "permissions": {
     "view": "Karten drucken",
