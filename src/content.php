@@ -98,7 +98,7 @@ function defaultDesigns(): array
         '04' => [
             'title' => 'Neu in der Stadt (Englisch)', 'default' => 1, 'lang' => 'en', 'photo' => 'english', 'scheme' => 'blue',
             'head' => 'New in St.Gallen? You belong here.', 'label' => 'You are welcome',
-            'text' => 'Come and join our Sunday service. We can translate it into English on your phone. Just tell our welcome team at the entrance, and we will help you.',
+            'text' => 'Follow our Sunday service in your own language on your phone. Just tell our welcome team which language you speak, and they will show you how it works.',
             'next' => 'Sunday, 9:45 am. Your voucher is on the right.',
             'verse' => '“The Lord shall preserve thy going out and thy coming in from this time forth, and even for evermore.”', 'ref' => 'Psalm 121:8 (KJV)',
         ],
@@ -140,14 +140,14 @@ function defaultDesigns(): array
         '10' => [
             'title' => 'Neu in der Schweiz', 'default' => 1, 'lang' => 'de', 'photo' => 'schweiz', 'scheme' => 'blue',
             'head' => 'Willkommen! Du bist nicht allein.', 'label' => 'Neu in der Schweiz',
-            'text' => 'Komm am Sonntag in den Gottesdienst. Sag uns am Eingang deine Sprache: Oft können wir auf deinem Handy übersetzen. Nachher trinken wir zusammen Kaffee.',
+            'text' => 'Komm am Sonntag in den Gottesdienst. Auf deinem Handy kannst du ihn in deiner Sprache verfolgen. Unser Welcome Team hilft dir dabei. Nachher trinken wir zusammen Kaffee.',
             'next' => 'Sonntag, 9:45 Uhr. Rechts ist dein Gutschein.',
             'verse' => '«So seid ihr nun nicht mehr Gäste und Fremdlinge, sondern … Gottes Hausgenossen.»', 'ref' => 'Epheser 2,19',
         ],
         '11' => [
             'title' => 'Mehrsprachig', 'default' => 1, 'lang' => 'de', 'photo' => 'sprachen', 'scheme' => 'blue',
             'head' => 'Wir sprechen deine Sprache.', 'label' => 'Menschen aus vielen Ländern',
-            'text' => 'Bei uns treffen sich Menschen aus vielen Ländern. Sag uns am Eingang deine Sprache: Oft können wir den Gottesdienst auf deinem Handy übersetzen.',
+            'text' => 'Bei uns treffen sich Menschen aus vielen Ländern. Den Gottesdienst kannst du auf deinem Handy in deiner Sprache verfolgen. Unser Welcome Team zeigt dir, wie es geht.',
             'next' => 'Sonntag, 9:45 Uhr. Deinen Gutschein findest du rechts.',
             'verse' => '«Es danken dir, Gott, die Völker; es danken dir alle Völker.»', 'ref' => 'Psalm 67,4',
         ],
