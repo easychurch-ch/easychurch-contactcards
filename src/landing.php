@@ -161,7 +161,10 @@ function renderLanding(string $id, array $d, string $base, string $icsUrl): void
         . '<a class="toplink" href="https://www.pfimi-sg.ch/">' . h($s['web']) . '</a></div></div>';
 
     // Kopf mit Foto
-    echo '<header class="hero" style="background-image:url(' . h($base . photoUrl($d['photo'])) . ');background-position:50% ' . (int) round(((float) $d['focus']) * 100) . '%"><div class="in reveal">';
+    // Karte «Mehrsprachig»: Das Druckbild enthält Schriftzeilen, die unter dem Titel stören. Darum dasselbe Foto ohne Schrift, Menschen rechts.
+    $plain = $d['photo'] === 'sprachen';
+    $photo = $plain ? 'assets/photos/sprachen-web.jpg' : photoUrl($d['photo']);
+    echo '<header class="hero" style="background-image:url(' . h($base . $photo) . ');background-position:' . ($plain ? '72% ' : '50% ') . (int) round(((float) $d['focus']) * 100) . '%"><div class="in reveal">';
     echo '<p class="eyebrow">' . lt($p, 'eyebrow') . '</p><h1>' . lt($p, 'h1') . '</h1><p class="lead">' . lt($p, 'lead') . '</p>';
     echo '<div class="btns"><a class="btn" href="#besuch">' . lt($p, 'cta1') . '</a><a class="btn ghost" href="#kontakt">' . lt($p, 'cta2') . '</a></div>';
     echo '<p class="when">' . h($s['next']) . ': <strong>' . h(nextService($s)) . '</strong></p></div></header>';

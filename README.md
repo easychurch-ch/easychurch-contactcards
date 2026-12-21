@@ -163,7 +163,8 @@ Gutschein: Foto `assets/photos/voucher.jpg` und Schriftzug `brand/photos/voucher
 ## Mehrsprachige Karte
 Das Foto der Karte 11 mit den vier Sprachzeilen ist ein fertiges Bild (`assets/photos/sprachen.jpg`), weil TCPDF Arabisch, Amharisch und
 Tamil nicht richtig setzt. Nach einer Änderung in `bin/languages.html` neu erzeugen: in Chrome headless mit `--window-size=1760,800 --screenshot`
-aufnehmen und auf 1760 × 644 px zuschneiden.
+aufnehmen und auf 1760 × 644 px zuschneiden. Die Willkommensseite der Karte 11 zeigt dasselbe Foto ohne
+Schrift (`assets/photos/sprachen-web.jpg`, verkleinert aus `bin/languages-photo.jpg`), damit der Titel lesbar bleibt.
 
 ## Vorschau am Bildschirm
 `src/preview.php` baut die Büchlein-Ansicht der Druckseite mit denselben Massen wie `PdfBuilder`. Ändert sich dort das Layout, auch hier anpassen.
