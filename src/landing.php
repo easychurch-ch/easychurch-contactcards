@@ -27,7 +27,7 @@ function landingFields(): array
         $f["s$n"] = ["Schritt $n", 180, 'Besuch'];
     }
     $f += ['note_h' => ['Hinweiskasten: Titel', 40, 'Hinweis'], 'note_x' => ['Hinweiskasten: Text', 320, 'Hinweis'], 'langs_h' => ['Überschrift der Sprachen', 40, 'Sprachen']];
-    foreach ([1, 2, 3, 4] as $n) {
+    foreach ([1, 2, 3, 4, 5] as $n) {
         $f["l$n"] = ["Sprache $n: Satz in der Sprache", 70, 'Sprachen'];
     }
     foreach ([1, 2, 3] as $n) {
@@ -183,11 +183,14 @@ function renderLanding(string $id, array $d, string $base, string $icsUrl): void
     echo '</div></section>';
 
     if (landingHas($p, 'l1')) {
-        $names = ['ar' => 'العربية', 'tr' => 'Türkçe', 'am' => 'አማርኛ', 'ta' => 'தமிழ்'];
+        $names = ['ar' => 'العربية', 'tr' => 'Türkçe', 'am' => 'አማርኛ', 'ta' => 'தமிழ்', 'uk' => 'Українська'];
         echo '<section class="soft"><div class="w reveal"><h2>' . lt($p, 'langs_h') . '</h2><div class="langs">';
         $i = 0;
         foreach ($names as $code => $name) {
             $i++;
+            if (!landingHas($p, "l$i")) {
+                continue;
+            }
             echo '<div class="card"><b lang="' . $code . '"' . ($code === 'ar' ? ' dir="rtl"' : '') . '>' . lt($p, "l$i") . '</b><p>' . h($name) . '</p></div>';
         }
         echo '</div></div></section>';

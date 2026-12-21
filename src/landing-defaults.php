@@ -168,10 +168,11 @@ function landingDefaults(): array
             'step_h' => 'So kommst du zu uns',
             's1' => 'Sonntag, 9:45 Uhr, Zürcher Strasse 68b.', 's2' => 'Sag am Eingang deine Sprache.', 's3' => 'Bleib nachher zum Kaffee.',
             'langs_h' => 'In deiner Sprache',
-            'f1q' => 'Welche Sprachen gibt es?', 'f1a' => 'Fast alle. Sag uns am Eingang, welche Sprache du sprichst, und wir richten die Übersetzung mit dir auf deinem Handy ein.',
+            'f1q' => 'Welche Sprachen gibt es?', 'f1a' => 'Fast alle, zum Beispiel Arabisch, Türkisch, Amharisch, Tamilisch und Ukrainisch. Sag uns am Eingang deine Sprache, und wir richten die Übersetzung mit dir auf deinem Handy ein.',
             'f2q' => 'Muss ich Deutsch können?', 'f2a' => 'Nein. Du kannst dem Gottesdienst in deiner Sprache folgen.',
         ], 'draft' => [
             'l1' => 'نحن نتكلم لغتك', 'l2' => 'Senin dilini konuşuyoruz', 'l3' => 'ቋንቋዎን እንናገራለን', 'l4' => 'நாங்கள் உங்கள் மொழியைப் பேசுகிறோம்',
+            'l5' => 'Ми говоримо твоєю мовою',
         ]],
     ];
 }
@@ -179,7 +180,6 @@ function landingDefaults(): array
 // Angaben der Gemeinde, die auf allen Seiten vorkommen (je Sprache)
 function siteDefaults(): array
 {
-    $contact = ['person' => 'Anna Muster, Welcome Team'];
     return [
         'de' => ['ok' => [
             'time' => 'Sonntag, 9:45 Uhr', 'address' => 'Pfimi – Kirche Waldau, Zürcher Strasse 68b, 9000 St.Gallen',
@@ -187,13 +187,13 @@ function siteDefaults(): array
             'phone' => '071 571 34 22', 'email' => 'info@pfimi-sg.ch',
             'live' => 'Zu Hause? Du kannst den Gottesdienst im Livestream mitfeiern.',
             'contact_url' => 'https://www.pfimi-sg.ch/kontakt/',
-        ], 'draft' => $contact],
+        ], 'draft' => ['person' => 'Ansprechperson: wird noch definiert']],
         'en' => ['ok' => [
             'time' => 'Sunday, 9:45 am', 'address' => 'Pfimi – Kirche Waldau, Zürcher Strasse 68b, 9000 St.Gallen',
             'gift' => 'First-time visitors receive a small gift from us. Your voucher from the card covers coffee and a pastry.',
             'phone' => '+41 71 571 34 22', 'email' => 'info@pfimi-sg.ch',
             'live' => 'At home? You can join the service via livestream.',
             'contact_url' => 'https://www.pfimi-sg.ch/kontakt/',
-        ], 'draft' => $contact],
+        ], 'draft' => ['person' => 'Contact person: to be defined']],
     ];
 }
