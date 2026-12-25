@@ -118,6 +118,10 @@ check('Signatur: ohne Zeitstempel im Inhalt (alt) falsch', !hookSignatureValid('
 check('Signatur: falscher Zeitstempel', !hookSignatureValid('{"a":1}', $sig, 'geheim', (string) ($now - 1)));
 check('Signatur: zu alt', !hookSignatureValid('{"a":1}', 'sha256=' . hash_hmac('sha256', ($now - 400) . '.{"a":1}', 'geheim'), 'geheim', (string) ($now - 400)));
 check('Signatur: leer/ohne Secret', !hookSignatureValid('{"a":1}', '', 'geheim', $ts) && !hookSignatureValid('{"a":1}', $sig, '', $ts));
+check('Geplante Aufgabe: unbekannt', hookTask(['event' => 'task', 'task' => 'x'])[0] === 1 && hookTask(['event' => 'install', 'task' => 'print-reminder'])[0] === 1);
+foreach (json_decode((string) file_get_contents(__DIR__ . '/../plugin.json'), true)['tasks'] as $task) {
+    check('Geplante Aufgabe: Datei zu ' . $task['key'], is_file(__DIR__ . '/../' . $task['path']));
+}
 
 echo "Weiterleitung\n";
 check('https erlaubt', cleanRedirect('https://www.pfimi-sg.ch/welcome-04') === 'https://www.pfimi-sg.ch/welcome-04');

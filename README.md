@@ -116,8 +116,9 @@ Solange etwas wartet, lädt die Seite alle 15 Sekunden neu und zeigt, wer per E-
 **E-Mail «Druckaufträge warten»**: Geht beim Drucken und danach täglich ab 7 Uhr hinaus, solange noch Aufträge im Drucker liegen. Empfänger im Portal:
 alle mit dem Recht `admin` des Plugins (auch über Sonderrechte; Scope `users:read`), dazu weitere Adressen. Eigenständig nur die eingetragenen Adressen
 (PHP `mail()`). Betreff und Text sind unter Verwaltung → Drucker editierbar, mit den Platzhaltern `{liste}`, `{anzahl}`, `{warteschlange}`, `{datum}`.
-Versand im Portal über `POST /mail` (Scope `mail:send`). Die tägliche Prüfung läuft nach einem Seitenaufruf; zuverlässiger mit der Aufgabenplanung:
-`php cron.php` (z. B. täglich 7:30, `--jetzt` erzwingt die Prüfung).
+Versand im Portal über `POST /mail` (Scope `mail:send`). Die tägliche Prüfung läuft nach einem Seitenaufruf. Im Portal stösst sie easychurch
+zusätzlich täglich um 7:30 an (`tasks` in `plugin.json`, sichtbar unter System → Geplante Aufgaben). Eigenständig oder mit einem easychurch ohne
+diesen Tab über die Aufgabenplanung: `php cron.php` (z. B. täglich 7:30, `--jetzt` erzwingt die Prüfung).
 
 Die Einstellung heisst `printers` (Liste). Die frühere Einstellung `printer` (ein Drucker, bis 1.1.x) wird automatisch übernommen.
 

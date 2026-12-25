@@ -75,6 +75,26 @@ function hookInstall(array $payload): array
     return [0, $messages];
 }
 
+// Geplante Aufgabe (plugin.json «tasks»): easychurch stösst sie an, Ergebnis erscheint unter System → Geplante Aufgaben. Meldungen ohne Personendaten.
+function hookTask(array $payload): array
+{
+    if (($payload['event'] ?? '') !== 'task' || ($payload['task'] ?? '') !== 'print-reminder') {
+        return [1, ['Unbekannte Aufgabe.']];
+    }
+    if ((int) date('G') < PRINT_NOTIFY_HOUR) {
+        return [0, ['Die Erinnerung geht erst ab ' . PRINT_NOTIFY_HOUR . ' Uhr hinaus.']];
+    }
+    if ((store()->setting('print_notify_last')['date'] ?? '') === date('Y-m-d')) {
+        return [0, ['Heute ging schon eine E-Mail hinaus.']];
+    }
+    $sent = count(dailyPrintReminder());
+    if ($sent > 0) {
+        return [0, ['E-Mail an ' . $sent . ($sent === 1 ? ' Person' : ' Personen') . ' verschickt.']];
+    }
+    return store()->pendingPrintouts() === [] ? [0, ['Kein Druckauftrag wartet.']]
+        : [1, ['Es warten Druckaufträge, aber es ging keine E-Mail hinaus. Bitte Empfänger und E-Mail-Versand prüfen.']];
+}
+
 // uninstall: Daten bleiben, ausser keep_data ist false. Gedruckte Gutscheine gelten nur, solange Datenbank und secret.key da sind.
 function hookUninstall(array $payload): array
 {
