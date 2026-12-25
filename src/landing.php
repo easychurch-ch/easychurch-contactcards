@@ -27,7 +27,7 @@ function landingFields(): array
         $f["s$n"] = ["Schritt $n", 180, 'Besuch'];
     }
     $f += ['note_h' => ['Hinweiskasten: Titel', 40, 'Hinweis'], 'note_x' => ['Hinweiskasten: Text', 320, 'Hinweis'], 'langs_h' => ['Überschrift der Sprachen', 40, 'Sprachen']];
-    foreach ([1, 2, 3, 4] as $n) {
+    foreach ([1, 2, 3, 4, 5] as $n) {
         $f["l$n"] = ["Sprache $n: Satz in der Sprache", 70, 'Sprachen'];
     }
     foreach ([1, 2, 3] as $n) {
@@ -161,7 +161,10 @@ function renderLanding(string $id, array $d, string $base, string $icsUrl): void
         . '<a class="toplink" href="https://www.pfimi-sg.ch/">' . h($s['web']) . '</a></div></div>';
 
     // Kopf mit Foto
-    echo '<header class="hero" style="background-image:url(' . h($base . photoUrl($d['photo'])) . ');background-position:50% ' . (int) round(((float) $d['focus']) * 100) . '%"><div class="in reveal">';
+    // Karte «Mehrsprachig»: Das Druckbild enthält Schriftzeilen, die unter dem Titel stören. Darum dasselbe Foto ohne Schrift, Menschen rechts.
+    $plain = $d['photo'] === 'sprachen';
+    $photo = $plain ? 'assets/photos/sprachen-web.jpg' : photoUrl($d['photo']);
+    echo '<header class="hero" style="background-image:url(' . h($base . $photo) . ');background-position:' . ($plain ? '72% ' : '50% ') . (int) round(((float) $d['focus']) * 100) . '%"><div class="in reveal">';
     echo '<p class="eyebrow">' . lt($p, 'eyebrow') . '</p><h1>' . lt($p, 'h1') . '</h1><p class="lead">' . lt($p, 'lead') . '</p>';
     echo '<div class="btns"><a class="btn" href="#besuch">' . lt($p, 'cta1') . '</a><a class="btn ghost" href="#kontakt">' . lt($p, 'cta2') . '</a></div>';
     echo '<p class="when">' . h($s['next']) . ': <strong>' . h(nextService($s)) . '</strong></p></div></header>';
@@ -180,11 +183,14 @@ function renderLanding(string $id, array $d, string $base, string $icsUrl): void
     echo '</div></section>';
 
     if (landingHas($p, 'l1')) {
-        $names = ['ar' => 'العربية', 'tr' => 'Türkçe', 'am' => 'አማርኛ', 'ta' => 'தமிழ்'];
+        $names = ['ar' => 'العربية', 'tr' => 'Türkçe', 'am' => 'አማርኛ', 'ta' => 'தமிழ்', 'uk' => 'Українська'];
         echo '<section class="soft"><div class="w reveal"><h2>' . lt($p, 'langs_h') . '</h2><div class="langs">';
         $i = 0;
         foreach ($names as $code => $name) {
             $i++;
+            if (!landingHas($p, "l$i")) {
+                continue;
+            }
             echo '<div class="card"><b lang="' . $code . '"' . ($code === 'ar' ? ' dir="rtl"' : '') . '>' . lt($p, "l$i") . '</b><p>' . h($name) . '</p></div>';
         }
         echo '</div></div></section>';

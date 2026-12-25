@@ -9,7 +9,7 @@ $isNew = isset($_GET['new']);
 if ($isNew) {
     $id = sprintf('%02d', $designs ? max(array_map('intval', array_keys($designs))) + 1 : 1);
     $d = ['lang' => 'de', 'scheme' => 'blue', 'photo' => BUILTIN_PHOTOS[0], 'focus' => '0.3', 'big' => false, 'active' => true,
-        'title' => '', 'head' => '', 'label' => '', 'text' => '', 'next' => 'Sonntag, 9:45 Uhr. Dein Gutschein findest du rechts.', 'verse' => '', 'ref' => ''];
+        'title' => '', 'head' => '', 'label' => '', 'text' => '', 'next' => 'Sonntag, 9:45 Uhr. Deinen Gutschein findest du rechts.', 'verse' => '', 'ref' => ''];
 } else {
     $id = (string) ($_GET['id'] ?? '');
     $d = $designs[$id] ?? null;

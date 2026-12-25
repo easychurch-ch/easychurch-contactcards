@@ -56,7 +56,7 @@ function defaultGlobalTexts(): array
             'backLabel' => 'A WORD FOR YOU', 'address' => $address,
             'voucherTitle' => 'VOUCHER', 'offer' => '1 coffee and a pastry',
             'redeem' => 'Show it in the cafeteria after the service to redeem it. Valid once, for one person.',
-            'validUntil' => 'valid until', 'numberPrefix' => 'Nr.',
+            'validUntil' => 'valid until', 'numberPrefix' => 'No.',
             'checkHint' => "Validity can be\nchecked using\nthe QR code.",
             'webService' => 'Sunday service, 9:45 am',
             'webVoucher' => 'Bring the voucher from your card: coffee and a pastry are on us.',
@@ -72,21 +72,21 @@ function texts(string $lang): array
 
 function defaultDesigns(): array
 {
-    $sunday = 'Sonntag, 9:45 Uhr. Dein Gutschein findest du rechts.';
+    $sunday = 'Sonntag, 9:45 Uhr. Deinen Gutschein findest du rechts.';
     return [
         '01' => [
             'title' => 'Familie', 'default' => 1, 'lang' => 'de', 'photo' => 'familie', 'scheme' => 'green',
             'head' => 'Eure Kinder sind bei uns willkommen.', 'label' => 'Für Familien',
             'text' => 'Bei uns ist Platz für Gross und Klein: Angebote für Kinder, Teenies und Eltern, und Menschen, die sich freuen, euch kennenzulernen.',
-            'next' => $sunday,
+            'next' => 'Sonntag, 9:45 Uhr. Euren Gutschein findet ihr rechts.',
             'verse' => '«Lasset die Kindlein zu mir kommen und wehret ihnen nicht; denn solcher ist das Reich Gottes.»', 'ref' => 'Markus 10,14',
         ],
         '02' => [
             'title' => 'Schwere Zeit', 'default' => 1, 'lang' => 'de', 'photo' => 'krise', 'scheme' => 'blue',
             'head' => 'Du musst das nicht allein tragen.', 'label' => 'Wenn es schwer ist',
             'text' => 'Schön, dass wir reden konnten. Wenn du wieder jemanden zum Reden oder zum Beten brauchst: Wir sind für dich da, ohne Druck und ohne Verpflichtung.',
-            'next' => 'Melde dich, wann immer du magst. Dein Gutschein findest du rechts.',
-            'verse' => '«Kommet her zu mir, alle, die ihr mühselig und beladen seid; ich will euch erquicken.»', 'ref' => 'Matthäus 11,28',
+            'next' => 'Melde dich, wann immer du magst. Deinen Gutschein findest du rechts.',
+            'verse' => '«Kommet her zu mir alle, die ihr mühselig und beladen seid; ich will euch erquicken.»', 'ref' => 'Matthäus 11,28',
         ],
         '03' => [
             'title' => 'Fragen zum Glauben', 'default' => 1, 'lang' => 'de', 'photo' => 'fragen', 'scheme' => 'teal',
@@ -98,23 +98,23 @@ function defaultDesigns(): array
         '04' => [
             'title' => 'Neu in der Stadt (Englisch)', 'default' => 1, 'lang' => 'en', 'photo' => 'english', 'scheme' => 'blue',
             'head' => 'New in St.Gallen? You belong here.', 'label' => 'You are welcome',
-            'text' => 'Follow our Sunday service in your own language on your phone. Just tell our welcome team which language you speak, and we will take care of the rest.',
+            'text' => 'Follow our Sunday service in your own language on your phone. Just tell our welcome team which language you speak, and they will show you how it works.',
             'next' => 'Sunday, 9:45 am. Your voucher is on the right.',
             'verse' => '“The Lord shall preserve thy going out and thy coming in from this time forth, and even for evermore.”', 'ref' => 'Psalm 121:8 (KJV)',
         ],
         '05' => [
             'title' => 'Jugend', 'default' => 1, 'lang' => 'de', 'photo' => 'jugend', 'scheme' => 'blue-green',
             'head' => 'Bring deine Freunde mit.', 'label' => 'Für Teenies und Jugendliche',
-            'text' => 'Teenie Treff, Royal Rangers, Underground Church: Orte, an denen du so sein darfst, wie du bist, und neue Leute triffst.',
-            'next' => 'Die nächsten Treffen findest du über den Code. Dein Gutschein: rechts.',
+            'text' => 'Teenie Treff, Jugitreff, Royal Rangers: Orte, an denen du so sein darfst, wie du bist, und neue Leute triffst.',
+            'next' => 'Mehr zu den Treffen findest du über den Code. Dein Gutschein ist rechts.',
             'verse' => '«Sei getrost und unverzagt … denn der HERR, dein Gott, ist mit dir in allem, was du tun wirst.»', 'ref' => 'Josua 1,9',
         ],
         '06' => [
             'title' => 'Senioren', 'default' => 1, 'lang' => 'de', 'photo' => 'senioren', 'scheme' => 'teal', 'big' => true,
             'head' => 'Bei uns ist ein Platz für dich am Tisch.', 'label' => 'Für Seniorinnen und Senioren',
-            'text' => 'Gesellschafts- und Filmnachmittage, Gottesdienst und Gespräche bei Kaffee. Sag uns, wenn du Hilfe beim Hinkommen brauchst.',
+            'text' => 'Gottesdienst, Gesellschaftsnachmittage, Ausflüge und Gespräche bei Kaffee. Sag uns, wenn du Hilfe beim Hinkommen brauchst.',
             'next' => $sunday,
-            'verse' => '«Ich will euch tragen bis ins Alter, und bis ihr grau werdet, will ich es tun.»', 'ref' => 'Jesaja 46,4',
+            'verse' => '«Ja, ich will euch tragen bis ins Alter und bis ihr grau werdet.»', 'ref' => 'Jesaja 46,4',
         ],
         '07' => [
             'title' => 'Welcome Team', 'default' => 1, 'lang' => 'de', 'photo' => 'welcome', 'focus' => '0.5', 'scheme' => 'green',
@@ -133,22 +133,22 @@ function defaultDesigns(): array
         '09' => [
             'title' => 'Kinder', 'default' => 1, 'lang' => 'de', 'photo' => 'kinder', 'scheme' => 'blue-green',
             'head' => 'Komm und erlebe Abenteuer!', 'label' => 'Für Kinder und ihre Eltern',
-            'text' => 'Bei den Royal Rangers und an Kindernachmittagen gibt es Spiele, Geschichten und neue Freunde. Zeig diese Karte deinen Eltern und kommt zusammen vorbei.',
+            'text' => 'Bei den Royal Rangers, im Kinder-Gottesdienst und an Erlebnisnachmittagen gibt es Spiele, Geschichten und neue Freunde. Zeig diese Karte deinen Eltern und kommt zusammen vorbei.',
             'next' => 'Für Eltern: mehr über den Code. Euer Gutschein ist rechts.',
             'verse' => '«Ich danke dir dafür, dass ich wunderbar gemacht bin.»', 'ref' => 'Psalm 139,14',
         ],
         '10' => [
             'title' => 'Neu in der Schweiz', 'default' => 1, 'lang' => 'de', 'photo' => 'schweiz', 'scheme' => 'blue',
             'head' => 'Willkommen! Du bist nicht allein.', 'label' => 'Neu in der Schweiz',
-            'text' => 'Komm am Sonntag in den Gottesdienst. Sag uns am Eingang deine Sprache: Oft können wir auf deinem Handy übersetzen. Nachher trinken wir zusammen Kaffee.',
+            'text' => 'Komm am Sonntag in den Gottesdienst. Auf deinem Handy kannst du ihn in deiner Sprache verfolgen. Unser Welcome Team hilft dir dabei. Nachher trinken wir zusammen Kaffee.',
             'next' => 'Sonntag, 9:45 Uhr. Rechts ist dein Gutschein.',
             'verse' => '«So seid ihr nun nicht mehr Gäste und Fremdlinge, sondern … Gottes Hausgenossen.»', 'ref' => 'Epheser 2,19',
         ],
         '11' => [
             'title' => 'Mehrsprachig', 'default' => 1, 'lang' => 'de', 'photo' => 'sprachen', 'scheme' => 'blue',
             'head' => 'Wir sprechen deine Sprache.', 'label' => 'Menschen aus vielen Ländern',
-            'text' => 'Bei uns treffen sich Menschen aus vielen Ländern. Sag uns am Eingang deine Sprache: Oft können wir den Gottesdienst auf deinem Handy übersetzen.',
-            'next' => 'Sonntag, 9:45 Uhr. Dein Gutschein findest du rechts.',
+            'text' => 'Bei uns treffen sich Menschen aus vielen Ländern. Den Gottesdienst kannst du auf deinem Handy in deiner Sprache verfolgen. Unser Welcome Team zeigt dir, wie es geht.',
+            'next' => 'Sonntag, 9:45 Uhr. Deinen Gutschein findest du rechts.',
             'verse' => '«Es danken dir, Gott, die Völker; es danken dir alle Völker.»', 'ref' => 'Psalm 67,4',
         ],
     ];

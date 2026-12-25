@@ -135,6 +135,8 @@ $def = landingDefaults();
 check('alle Karten mit Vorschlag haben Titel und Einleitung', count(array_filter($def, fn ($p) => isset($p['ok']['h1'], $p['ok']['lead']))) === count($def));
 check('Felder von ok und draft überschneiden sich nie', array_reduce($def, fn ($c, $p) => $c && array_intersect_key($p['ok'], $p['draft']) === [], true));
 check('alle Schlüssel sind bekannte Felder', array_reduce($def, fn ($c, $p) => $c && array_diff(array_keys($p['ok'] + $p['draft']), array_keys(landingFields())) === [], true));
+check('Vorschläge halten die Höchstlängen der Verwaltung ein', array_reduce($def, fn ($c, $p) => $c && array_filter($p['ok'] + $p['draft'], fn ($v, $k) => mb_strlen($v) > landingFields()[$k][1], ARRAY_FILTER_USE_BOTH) === [], true)
+    && array_reduce(defaultDesigns(), fn ($c, $d) => $c && array_filter(CARD_FIELDS, fn ($f, $k) => mb_strlen($d[$k]) > $f[1], ARRAY_FILTER_USE_BOTH) === [], true));
 $m = mergeFields(['ok' => ['a' => 'A'], 'draft' => ['b' => 'B']], [], ['a', 'b', 'c']);
 check('Vorschlag: ok freigegeben, draft Entwurf, Rest fehlt', $m['a'] === ['v' => 'A', 'draft' => false] && $m['b'] === ['v' => 'B', 'draft' => true] && !isset($m['c']));
 $m = mergeFields(['ok' => ['a' => 'A'], 'draft' => ['b' => 'B']], ['a' => ['v' => 'X'], 'b' => ['v' => 'Y', 'ok' => true], 'c' => ['v' => '', 'ok' => true]], ['a', 'b', 'c']);
