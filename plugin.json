@@ -37,6 +37,16 @@
       "help": "Datenbank, Log, Geheimschlüssel und Fotos. Ausserhalb der abrufbaren Dateien und regelmässig sichern. Leer: plugin-data/contactcards neben dem Ordner plugins."
     }
   ],
+  "tasks": [
+    {
+      "key": "print-reminder",
+      "title": "An wartende Druckaufträge erinnern",
+      "description": "Schickt eine E-Mail, wenn noch Karten im Drucker liegen, die niemand gedruckt hat.",
+      "schedule": "30 7 * * *",
+      "path": "hooks/task.php",
+      "minutes": 5
+    }
+  ],
   "hooks": {
     "install": "hooks/install.php",
     "update": "hooks/update.php",
